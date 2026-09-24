@@ -225,6 +225,34 @@ create table if not exists collect_progress (
   updated_at  timestamptz not null default now()
 );
 
+-- ── 공시 (2차 정성 필터 검증용) ─────────────────────────────────────────
+
+-- DART 공시. 종가매매에서 "왜 올랐는가"를 설명하는 1차 근거입니다.
+-- 브리프 3.4 의 "이유 불명 제외" 가설을 검증하는 데 씁니다.
+create table if not exists disclosures (
+  rcept_no    text primary key,      -- 접수번호
+  corp_code   text not null,
+  corp_name   text not null,
+  stock_code  text,                  -- 상장사만. 비상장은 빈 값
+  corp_cls    text,                  -- Y=유가 K=코스닥 N=코넥스 E=기타
+  report_nm   text not null,
+  flr_nm      text,                  -- 제출인
+  rcept_dt    date not null,         -- 접수일자
+  rm          text,
+  created_at  timestamptz not null default now()
+);
+create index if not exists disclosures_stock_dt_idx on disclosures (stock_code, rcept_dt);
+create index if not exists disclosures_dt_idx on disclosures (rcept_dt);
+
+-- 공시 수집 진행 상태. 날짜 단위로 재개합니다.
+create table if not exists disclosure_progress (
+  rcept_dt   date primary key,
+  rows       int not null default 0,
+  status     text not null,          -- done / failed
+  error      text,
+  updated_at timestamptz not null default now()
+);
+
 -- ── 마이그레이션 ────────────────────────────────────────────────────────
 --
 -- 주의: 위의 create table if not exists 는 테이블이 이미 있으면 통째로 건너뜁니다.

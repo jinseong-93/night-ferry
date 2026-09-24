@@ -5,6 +5,7 @@
 // 무시할 수 없기 때문입니다.
 import { settle, type CostParams, type Market, DEFAULT_COST } from "@/modules/backtest/cost";
 import { prevDayMap, toScreenInputs } from "@/modules/screener/backtestAdapter";
+import { classifyReason } from "@/modules/briefing/reason";
 import { screenDay } from "@/modules/screener/rules";
 
 export type Bar = {
@@ -250,5 +251,42 @@ export function screenerSelector(opts: {
       .sort((a, b) => b.tradeValue - a.tradeValue)
       .slice(0, opts.maxPicks)
       .map((b) => ({ code: b.code, market: b.market, close: b.close }));
+  };
+}
+
+/**
+ * 공시 사유까지 반영한 selector. screenerSelector 를 감싸 2차 필터를 붙입니다.
+ *
+ * 브리프 3.4 의 두 조건입니다.
+ *   - 악재성 공시가 있으면 제외 (유상증자, CB·BW 등)
+ *   - 사유가 확인되는 종목을 우선
+ */
+export function reasonSelector(opts: {
+  base: Selector;
+  /** 날짜 → 종목 → 공시 제목들 */
+  disclosures: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
+  /** 제외할 사유 종류 */
+  exclude?: readonly import("@/modules/briefing/reason").ReasonKind[];
+  /** 이 사유를 가진 종목을 앞으로 당깁니다 */
+  prefer?: readonly import("@/modules/briefing/reason").ReasonKind[];
+  maxPicks: number;
+}): Selector {
+  const exclude = new Set(opts.exclude ?? []);
+  const prefer = new Set(opts.prefer ?? []);
+  return (bars, day) => {
+    const dayDisc = opts.disclosures.get(day);
+    // 기본 selector 가 상위 N개만 돌려주면 필터 후 남는 게 없으므로,
+    // 넉넉히 받은 뒤 여기서 자릅니다. base 에 maxPicks 를 크게 주세요.
+    const picks = opts.base(bars, day);
+
+    const kindOf = (code: string) =>
+      classifyReason(dayDisc?.get(code) ?? []).kind;
+
+    const kept = picks.filter((p) => !exclude.has(kindOf(p.code)));
+    if (prefer.size === 0) return kept.slice(0, opts.maxPicks);
+
+    const preferred = kept.filter((p) => prefer.has(kindOf(p.code)));
+    const rest = kept.filter((p) => !prefer.has(kindOf(p.code)));
+    return [...preferred, ...rest].slice(0, opts.maxPicks);
   };
 }

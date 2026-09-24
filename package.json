@@ -14,7 +14,10 @@
     "events:seed": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/seed-events.mjs",
     "stocks:sync": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/sync-stocks.mjs",
     "prices:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/collect-prices.mjs",
-    "backtest": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/backtest.mjs"
+    "backtest": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/backtest.mjs",
+    "dart:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/collect-disclosures.mjs",
+    "reason:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/analyze-reason.mjs",
+    "backtest:reason": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/backtest-reason.mjs"
   },
   "dependencies": {
     "next": "^16.3.6",
