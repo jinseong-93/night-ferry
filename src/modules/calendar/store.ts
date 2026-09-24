@@ -1,5 +1,7 @@
-// krx_calendar 조회. DB 행을 tradingDay.ts 가 쓰는 Calendar 맵으로 바꿉니다.
+// krx_calendar / market_events 조회와 저장.
 import { db } from "@/lib/db";
+import type { MarketEvent } from "@/modules/calendar/events";
+import { affectedKrxDay } from "@/modules/calendar/events";
 import type { Calendar } from "@/modules/calendar/tradingDay";
 
 type Row = { krx_day: string; is_open: boolean };
@@ -16,4 +18,62 @@ export async function loadCalendar(fromDay: string, toDay: string): Promise<Cale
     where krx_day between ${fromDay} and ${toDay}
   `) as Row[];
   return new Map(rows.map((r) => [r.krx_day, r.is_open]));
+}
+
+type EventRow = {
+  name: string;
+  country: "US" | "KR";
+  category: string;
+  importance: number;
+  event_at: string;
+  related_sectors: string[] | null;
+  source_url: string | null;
+};
+
+/** 주어진 기간에 걸리는 경제 이벤트. 시각 기준으로 읽습니다. */
+export async function loadEvents(fromDay: string, toDay: string): Promise<MarketEvent[]> {
+  const sql = db();
+  const rows = (await sql`
+    select name, country, category, importance,
+           to_char(event_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as event_at,
+           related_sectors, source_url
+    from market_events
+    where affected_krx_day between ${fromDay} and ${toDay}
+    order by event_at
+  `) as EventRow[];
+
+  return rows.map((r) => ({
+    name: r.name,
+    country: r.country,
+    category: r.category,
+    importance: (r.importance === 3 ? 3 : r.importance === 2 ? 2 : 1) as 1 | 2 | 3,
+    at: new Date(r.event_at),
+    relatedSectors: r.related_sectors ?? undefined,
+    sourceUrl: r.source_url ?? undefined,
+  }));
+}
+
+/**
+ * 경제 이벤트를 저장합니다. affected_krx_day 는 달력을 보고 계산합니다.
+ * 달력이 없어 계산할 수 없으면 그 이벤트는 건너뛰고 개수에 세지 않습니다.
+ */
+export async function saveEvents(events: readonly MarketEvent[], cal: Calendar): Promise<number> {
+  const sql = db();
+  let saved = 0;
+  for (const e of events) {
+    const affected = affectedKrxDay(e.at, cal);
+    if (affected === null) continue;
+    await sql`
+      insert into market_events (name, country, category, importance, event_at, affected_krx_day, related_sectors, source_url)
+      values (${e.name}, ${e.country}, ${e.category}, ${e.importance}, ${e.at.toISOString()},
+              ${affected}, ${e.relatedSectors ?? null}, ${e.sourceUrl ?? null})
+      on conflict (name, event_at) do update
+        set importance       = excluded.importance,
+            affected_krx_day = excluded.affected_krx_day,
+            related_sectors  = excluded.related_sectors,
+            source_url       = excluded.source_url
+    `;
+    saved++;
+  }
+  return saved;
 }

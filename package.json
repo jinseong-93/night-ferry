@@ -10,7 +10,8 @@
     "test:watch": "vitest",
     "lint": "oxlint src scripts",
     "db:init": "node scripts/init-db.mjs",
-    "calendar:sync": "node --experimental-strip-types scripts/sync-calendar.mjs"
+    "calendar:sync": "node --experimental-strip-types scripts/sync-calendar.mjs",
+    "events:seed": "node --experimental-strip-types scripts/seed-events.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",

@@ -60,11 +60,18 @@
 - [x] 테스트 22개 (날짜 산술 9, 거래일 판정 13)
 - [ ] **KIS 실서버 검증** — 계좌 생기면 `npm run calendar:sync` 로 응답 확인
 
-## 경제 이벤트 (미착수)
-- [ ] `market_events` 입력 — 2026년 남은 한·미 고정 일정
-- [ ] 미국 서머타임 변환 (2026-11-01 종료)
-- [ ] `affected_krx_day` 계산
-- [ ] 규칙 생성 일정 (국내 옵션 만기 둘째 목요일, 수출입 동향 매월 1일)
-- [ ] DART 실적 공시 일일 배치
-- [ ] 미국 실적 주 1회 배치 (D6의 24개 기업)
-- [ ] D4 판정 — importance=3 이벤트가 내일이면 매수 안 함
+## 경제 이벤트 (완료)
+- [x] `timezone.ts` — IANA 기반 ET↔KST 변환. 서머타임 하드코딩 없음
+- [x] `events.ts` — `affectedKrxDay` / `holdingWindow` / `decidePause` / `sectorWarnings`
+- [x] `expiry.ts` — 국내 만기(둘째 목요일)·동시만기·미국 만기(셋째 금요일)
+- [x] `seed2026.ts` — 2026년 남은 고정 일정 10건, 전부 공식 출처 확인
+- [x] `store.ts` — `loadEvents` / `saveEvents` (`affected_krx_day` 자동 계산)
+- [x] `market_events` 스키마 수정 — 시각을 timestamptz 한 컬럼으로 통합
+- [x] `scripts/seed-events.mjs` + `npm run events:seed`
+- [x] 테스트 38개 (타임존 7, 만기 8, 이벤트 17, 시드 6)
+
+## 남은 것 (API 키 필요)
+- [ ] DART 실적 공시 일일 배치 — `DART_API_KEY` 발급 후
+- [ ] 미국 실적 주 1회 배치 (D6의 24개 기업) — Anthropic 웹 검색
+- [ ] 수출입 동향(매월 1일) 등 나머지 규칙 생성 일정
+- [ ] **KIS 실서버 검증** — 계좌 생기면 `npm run calendar:sync`

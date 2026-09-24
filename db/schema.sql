@@ -65,21 +65,25 @@ create index if not exists orders_krx_day_idx on orders (krx_day desc);
 
 -- ── 경제 일정 ───────────────────────────────────────────────────────────
 
+-- 시각은 timestamptz(UTC) 한 컬럼에만 둡니다.
+-- 동부시간/한국시간을 따로 저장하면 서머타임 때 둘이 어긋납니다.
+-- 표시할 때 코드에서 변환하세요. src/modules/calendar/timezone.ts
 create table if not exists market_events (
   id               bigserial primary key,
   name             text not null,
   country          text not null,        -- US / KR
   category         text not null,        -- 금리 / 물가 / 고용 / 실적 / 휴장 / 만기
   importance       int not null,         -- 3=상, 2=중, 1=하
-  event_time_et    timestamptz,          -- 미국 일정은 동부 시간으로 저장
-  event_time_kst   timestamptz,          -- 한국 일정
-  affected_krx_day date not null,        -- 이 이벤트가 영향을 주는 한국 거래일
+  event_at         timestamptz not null, -- 이벤트가 실제로 일어나는 순간
+  affected_krx_day date not null,        -- 이 이벤트 이후 처음 열리는 거래일
   related_sectors  text[],
   source_url       text,
   status           text not null default '예정',  -- 후보 / 예정 / 발표됨
-  created_at       timestamptz not null default now()
+  created_at       timestamptz not null default now(),
+  unique (name, event_at)
 );
 create index if not exists market_events_affected_idx on market_events (affected_krx_day);
+create index if not exists market_events_at_idx on market_events (event_at);
 
 -- 한국 거래일 달력. 휴장일 판정의 근거입니다.
 -- KIS 국내휴장일조회(CTCA0903R)로 채웁니다. 그 API는 1일 1회 호출 권장이라

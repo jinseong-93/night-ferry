@@ -36,7 +36,7 @@
 진행 순서는 `docs/PROJECT_BRIEF.md` 10장 로드맵을 따릅니다. **0단계 완료. 1단계 `calendar`는 거래일 판정까지 완료, 경제 이벤트가 남았습니다.**
 
 - 0단계 — lib 기반(config·db·market·kis/client·broker), DB 스키마 11개 테이블
-- 1단계 (진행 중) — 거래일 판정 완료(`isTradingDay` / `nextTradingDay` / KIS 휴장일 동기화). **경제 이벤트(`market_events`, 서머타임, `affected_krx_day`)는 미착수**
+- 1단계 — 거래일 판정 + 경제 이벤트 완료. 서머타임 변환, `affected_krx_day`, D4 판정, 만기일 규칙, 2026년 시드 10건. **DART 실적 배치와 미국 실적 배치는 API 키가 없어 미착수**
 
 스크리닝·주문·텔레그램·공개 웹은 아직 없습니다. 기준값(D1·D2)과 주문코드(D5)가 미확정이기 때문입니다.
 
@@ -63,6 +63,19 @@ if (sellDay === null) return;   // 달력을 모르면 사지 않습니다
 
 **`nextTradingDay`가 `null`이면 "다음 거래일이 없다"가 아니라 "모른다"입니다.** 반드시 매수를 건너뛰세요.
 **⚠️ `국내휴장일조회(CTCA0903R)`는 1일 1회 호출 제한이 있습니다.** `syncCalendar()`를 `force` 없이 호출해 제한이 걸리게 하세요.
+
+#### D4 판정 (중요 이벤트 날 전면 쉼)
+
+```ts
+const decision = decidePause(today, sellDay, events);
+if (decision.pause) { /* 텔레그램으로 이유를 알리고 매수하지 않음 */ }
+```
+
+**`affectedKrxDay`와 `decidePause`를 혼동하지 마세요.** 전자는 "이 이벤트 다음에 열리는 거래일"(브리핑 표시용), 후자는 "우리가 물려 있는 동안 터지는가"(매매 판정용)입니다. 금통위는 거래일 오전 10시 발표라 전자에는 잡히지만 후자에는 안 잡힙니다. 우리는 그날 09:10에 이미 팔고 나온 뒤이기 때문입니다.
+
+#### 일정 날짜를 고칠 때
+
+`src/modules/calendar/seed2026.ts`의 날짜는 **전부 공식 출처에서 확인한 값입니다. 추측으로 고치지 마세요.** 파일 상단의 출처 링크에서 확인한 뒤 고치고, 확인일을 갱신하세요.
 
 #### 주문 구현 시 (6단계) 반드시 확인할 것
 
@@ -108,6 +121,9 @@ _(프로젝트 스캐폴딩 후 확정. 아래는 예정값.)_
 - 린트:      `npm run lint`
 - DB 초기화:  `npm run db:init`
 - 달력 동기화: `npm run calendar:sync [YYYY-MM-DD]` (KIS 키 필요. 1일 1회만)
+- 일정 시드:   `npm run events:seed` (달력 동기화 뒤에 실행)
+
+초기 세팅 순서는 `npm run db:init` → `calendar:sync` → `events:seed` 입니다.
 
 ---
 
