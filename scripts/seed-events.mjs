@@ -6,6 +6,7 @@ import { quadWitchingEvents } from "../src/modules/calendar/expiry.ts";
 import { seedEvents } from "../src/modules/calendar/seed2026.ts";
 import { loadCalendar, saveEvents, saveTrackedCompanies } from "../src/modules/calendar/store.ts";
 import { TRACKED_COMPANIES } from "../src/modules/calendar/trackedCompanies.ts";
+import { closeDb } from "../src/lib/db.ts";
 
 if (!process.env.DATABASE_URL) {
   console.error("환경변수 DATABASE_URL 이 설정되지 않았습니다.");
@@ -17,7 +18,14 @@ const events = [...seedEvents(), ...quadWitchingEvents(year)];
 
 const days = events.map((e) => e.at.toISOString().slice(0, 10)).sort();
 const from = days[0];
-const to = days[days.length - 1];
+const lastEventDay = days[days.length - 1];
+
+// affected_krx_day 는 "이 이벤트 다음에 열리는 거래일"이라 마지막 이벤트 날짜보다
+// 뒤를 봐야 합니다. 범위를 이벤트 날짜까지만 잡으면 마지막 이벤트가 달력 밖을
+// 가리켜 통째로 건너뛰게 됩니다. 연휴를 덮도록 넉넉히 늘립니다.
+const to = new Date(Date.parse(`${lastEventDay}T00:00:00Z`) + 21 * 86_400_000)
+  .toISOString()
+  .slice(0, 10);
 
 const cal = await loadCalendar(from, to);
 if (cal.size === 0) {
@@ -32,3 +40,5 @@ console.log(`이벤트 ${saved}건 저장${skipped > 0 ? `, ${skipped}건 건너
 
 const companies = await saveTrackedCompanies(TRACKED_COMPANIES);
 console.log(`추적 기업 ${companies}개 저장`);
+
+await closeDb();

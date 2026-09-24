@@ -104,13 +104,13 @@ export async function saveCalendar(days: CalendarDay[]): Promise<number> {
 /** 오늘 이미 동기화했는지. 1일 1회 제한을 지키기 위한 확인입니다. */
 async function syncedToday(): Promise<boolean> {
   const sql = db();
-  const rows = (await sql`
-    select 1 from run_logs
+  const rows = await sql<{ ok: number }[]>`
+    select 1 as ok from run_logs
     where trigger = ${SYNC_TRIGGER}
       and status = 'done'
       and created_at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul'
     limit 1
-  `) as unknown[];
+  `;
   return rows.length > 0;
 }
 

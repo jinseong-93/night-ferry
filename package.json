@@ -9,13 +9,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "oxlint src scripts",
-    "db:init": "node scripts/init-db.mjs",
-    "calendar:sync": "node --experimental-strip-types scripts/sync-calendar.mjs",
-    "events:seed": "node --experimental-strip-types scripts/seed-events.mjs"
+    "db:init": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/init-db.mjs",
+    "calendar:sync": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/sync-calendar.mjs",
+    "events:seed": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/seed-events.mjs"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^0.10.4",
     "next": "^16.3.6",
+    "postgres": "^3.4.9",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

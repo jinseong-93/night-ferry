@@ -13,11 +13,11 @@ type Row = { krx_day: string; is_open: boolean };
  */
 export async function loadCalendar(fromDay: string, toDay: string): Promise<Calendar> {
   const sql = db();
-  const rows = (await sql`
+  const rows = await sql<Row[]>`
     select to_char(krx_day, 'YYYY-MM-DD') as krx_day, is_open
     from krx_calendar
     where krx_day between ${fromDay} and ${toDay}
-  `) as Row[];
+  `;
   return new Map(rows.map((r) => [r.krx_day, r.is_open]));
 }
 
@@ -34,14 +34,14 @@ type EventRow = {
 /** 주어진 기간에 걸리는 경제 이벤트. 시각 기준으로 읽습니다. */
 export async function loadEvents(fromDay: string, toDay: string): Promise<MarketEvent[]> {
   const sql = db();
-  const rows = (await sql`
+  const rows = await sql<EventRow[]>`
     select name, country, category, importance,
            to_char(event_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as event_at,
            related_sectors, source_url
     from market_events
     where affected_krx_day between ${fromDay} and ${toDay}
     order by event_at
-  `) as EventRow[];
+  `;
 
   return rows.map((r) => ({
     name: r.name,

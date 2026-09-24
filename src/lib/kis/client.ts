@@ -8,25 +8,35 @@ const BASE_URL: Record<KisMode, string> = {
 };
 
 export class KisError extends Error {
-  constructor(
-    message: string,
-    public readonly detail?: unknown,
-  ) {
+  // 파라미터 프로퍼티(constructor(public x)) 는 node 의 타입 제거 실행 모드에서
+  // 지원되지 않습니다. 필드를 따로 선언해 대입합니다.
+  readonly detail: unknown;
+
+  constructor(message: string, detail?: unknown) {
     super(message);
     this.name = "KisError";
+    this.detail = detail;
   }
 }
 
-// 모의투자는 초당 호출 한도가 낮아서 호출 사이에 간격을 둡니다.
+// 호출 사이에 간격을 둡니다. 모의투자는 한도가 더 낮습니다.
+// 실전 250ms(=4회/초)는 공식 한도(20회/초)보다 보수적인데, 실제로는
+// 그보다 먼저 EGW00201 이 나는 API 가 있어서 여유를 뒀습니다.
+//
 // 주의: 모듈 전역이라 같은 서버리스 인스턴스 안에서만 동작합니다.
 // 스크리닝처럼 연속 호출이 많은 구간은 한 요청 안에서 순차로 돌리세요.
 let lastCallAt = 0;
 async function throttle(mode: KisMode) {
-  const gap = mode === "paper" ? 550 : 80;
+  const gap = mode === "paper" ? 550 : 250;
   const wait = lastCallAt + gap - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastCallAt = Date.now();
 }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** 초당 거래건수 초과. 잠시 쉬면 풀리므로 재시도 대상입니다. */
+const RATE_LIMIT_CODE = "EGW00201";
 
 /**
  * 접근토큰 조회. DB에 캐시된 토큰이 10분 이상 남아 있으면 재사용합니다.
@@ -36,9 +46,9 @@ async function throttle(mode: KisMode) {
 export async function getAccessToken(): Promise<string> {
   const c = getConfig();
   const sql = db();
-  const rows = (await sql`
+  const rows = await sql<{ access_token: string; expires_at: string }[]>`
     select access_token, expires_at from kis_token where mode = ${c.mode}
-  `) as { access_token: string; expires_at: string }[];
+  `;
 
   const cached = rows[0];
   if (cached) {
@@ -94,6 +104,29 @@ export async function kisRequest<T extends KisResponse>(opts: {
   query?: Record<string, string>;
   body?: Record<string, string>;
   /** 연속조회 시 "N". 첫 호출은 비웁니다. */
+  trCont?: string;
+  /** 초당 한도(EGW00201)에 걸렸을 때 재시도 횟수. */
+  retries?: number;
+}): Promise<{ body: T; trCont: string }> {
+  const maxRetries = opts.retries ?? 3;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await kisRequestOnce<T>(opts);
+    } catch (e) {
+      const rateLimited = e instanceof KisError && String(e.message).includes(RATE_LIMIT_CODE);
+      if (!rateLimited || attempt >= maxRetries) throw e;
+      // 1초, 2초, 4초로 늘려가며 기다립니다.
+      await sleep(1000 * 2 ** attempt);
+    }
+  }
+}
+
+async function kisRequestOnce<T extends KisResponse>(opts: {
+  method: "GET" | "POST";
+  path: string;
+  trId: string;
+  query?: Record<string, string>;
+  body?: Record<string, string>;
   trCont?: string;
 }): Promise<{ body: T; trCont: string }> {
   const c = getConfig();

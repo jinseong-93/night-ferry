@@ -4,6 +4,7 @@
 //   이 스크립트는 force 로 동작하므로 반복 실행하지 마세요.
 //   운영 경로에서는 syncCalendar() 를 force 없이 호출해 하루 1회 제한이 걸리게 하세요.
 import { syncCalendar } from "../src/modules/calendar/holidays.ts";
+import { closeDb } from "../src/lib/db.ts";
 
 const fromDay = process.argv[2] ?? new Date().toISOString().slice(0, 10);
 
@@ -26,3 +27,5 @@ try {
   console.error("동기화 실패:", e.message);
   process.exit(1);
 }
+
+await closeDb();
