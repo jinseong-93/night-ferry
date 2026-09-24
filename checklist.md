@@ -143,9 +143,12 @@
 - [x] `engine.ts` 의 `screenerSelector` — 백테스트에서 같은 규칙 사용
 - [x] 테스트 34개
 
+## 실시간 경로 (작성 완료, 미검증)
+- [x] `kisAdapter.ts` — 거래량순위(volume-rank) → ScreenInput
+- [x] `store.ts` — 후보·탈락사유 DB 저장, 추림 과정 조회
+- [ ] **거래일에 실제 응답으로 검증** — 작성일이 추석 휴장일이라 미확인
+
 ## 남은 것
-- [ ] **KIS 실시간 어댑터** — 거래량순위(volume-rank) API → ScreenInput
-- [ ] 후보·탈락사유 DB 저장 (`candidates` 테이블)
 - [ ] 과거 수급 데이터 수집 (investor-trade-by-stock-daily) — 지금은 규칙이 건너뜀
 - [ ] VI 발동 이력 — 과거 데이터 없음. 실시간만 가능
 - [ ] 규칙별 기여도 측정 (disabled 옵션 활용)

@@ -4,7 +4,8 @@
 // 규칙이 두 벌이면 백테스트가 전략을 검증하지 못합니다.
 //
 // 기준값은 docs/DECISIONS.md D1 이며 실제 값은 DB(strategy_params)에 둡니다.
-// 아직 없는 것: KIS 실시간 어댑터(거래량순위 API), 후보 DB 저장.
+// ⚠️ KIS 실시간 어댑터(kisAdapter.ts)는 미검증입니다. 작성일이 추석 휴장일이라
+//    실제 응답을 확인하지 못했습니다. 거래일에 검증하세요.
 export { prevDayMap, toScreenInputs, type StockMeta } from "@/modules/screener/backtestAdapter";
 export { DEFAULT_PARAMS, loadParams, saveParams, type ScreenParams } from "@/modules/screener/params";
 export {
@@ -15,4 +16,18 @@ export {
   screenOne,
   type ScreenOptions,
 } from "@/modules/screener/rules";
+export {
+  EXCLUDE_ALL,
+  fetchHighAndCap,
+  fetchTradeValueRank,
+  toScreenInput,
+  type RankedStock,
+} from "@/modules/screener/kisAdapter";
+export {
+  loadExclusionStats,
+  loadFunnel,
+  saveCandidates,
+  type CandidateStage,
+  type FunnelDay,
+} from "@/modules/screener/store";
 export type { ScreenInput, ScreenMetrics, ScreenResult } from "@/modules/screener/types";
