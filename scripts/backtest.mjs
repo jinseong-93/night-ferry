@@ -1,0 +1,97 @@
+// 백테스트를 돌려 결과를 출력합니다. 실행: npm run backtest
+//
+// 핵심 질문: 종가에 사서 다음 날 시가에 팔면, 왕복 비용을 빼고도 플러스인가?
+import { closeDb } from "../src/lib/db.ts";
+import { DEFAULT_COST, breakEvenReturn, roundTripCostRate } from "../src/modules/backtest/cost.ts";
+import { runBacktest, topByTradeValue } from "../src/modules/backtest/engine.ts";
+import { loadBars } from "../src/modules/backtest/store.ts";
+
+if (!process.env.DATABASE_URL) {
+  console.error("DATABASE_URL 환경변수가 설정되지 않았습니다.");
+  process.exit(1);
+}
+
+const pct = (v) => `${(v * 100).toFixed(2)}%`;
+const won = (v) => `${Math.round(v).toLocaleString()}원`;
+
+try {
+  const { days, barsByDay } = await loadBars("2000-01-01", "2099-12-31");
+  if (days.length < 2) {
+    console.error("일봉 데이터가 부족합니다. npm run prices:collect 를 먼저 실행하세요.");
+    process.exit(1);
+  }
+
+  const codes = new Set();
+  for (const bars of barsByDay.values()) for (const b of bars) codes.add(b.code);
+
+  console.log("=".repeat(72));
+  console.log("밤배 백테스트 — 종가 매수 → 다음 거래일 시가 매도");
+  console.log("=".repeat(72));
+  console.log(`기간   ${days[0]} ~ ${days[days.length - 1]}  (${days.length} 거래일)`);
+  console.log(`종목   ${codes.size.toLocaleString()}개`);
+  console.log(`비용   왕복 ${pct(roundTripCostRate("KOSPI"))}  (수수료 ${pct(DEFAULT_COST.commissionRate)} ×2 + 거래세 0.20%)`);
+  console.log(`       손익분기 상승률 ${pct(breakEvenReturn("KOSPI"))} — 이만큼 올라야 본전`);
+
+  const CAPITAL = 1_000_000;
+  const variants = [
+    { label: "상위 3종목", n: 3 },
+    { label: "상위 5종목", n: 5 },
+    { label: "상위 10종목", n: 10 },
+    { label: "상위 20종목", n: 20 },
+    { label: "상위 3종목 (10만원 이하)", n: 3, maxPrice: 100_000 },
+    { label: "상위 5종목 (10만원 이하)", n: 5, maxPrice: 100_000 },
+  ];
+
+  console.log("\n" + "-".repeat(72));
+  console.log("전략".padEnd(26) + "누적".padStart(9) + "거래".padStart(7) + "승률".padStart(8) + "평균순익".padStart(10) + "MDD".padStart(8));
+  console.log("-".repeat(72));
+
+  const results = [];
+  for (const v of variants) {
+    const r = runBacktest({
+      days,
+      barsByDay,
+      select: topByTradeValue(v.n, { maxPrice: v.maxPrice }),
+      initialCapital: CAPITAL,
+    });
+    results.push({ v, r });
+    console.log(
+      v.label.padEnd(26) +
+        pct(r.totalReturn).padStart(9) +
+        String(r.tradeCount).padStart(7) +
+        pct(r.winRate).padStart(8) +
+        pct(r.avgNetReturn).padStart(10) +
+        pct(r.maxDrawdown).padStart(8),
+    );
+  }
+  console.log("-".repeat(72));
+
+  // 대표 전략 상세
+  const best = results[0];
+  const r = best.r;
+  console.log(`\n[${best.v.label}] 상세`);
+  console.log(`  시작 자본      ${won(r.initialCapital)}`);
+  console.log(`  최종 자본      ${won(r.finalCapital)}   (${pct(r.totalReturn)})`);
+  console.log(`  매매한 날      ${r.tradingDays}일 / ${days.length - 1}일`);
+  console.log(`  체결 거래      ${r.tradeCount}건`);
+  console.log(`  비용 총액      ${won(r.totalCost)}`);
+  console.log(`  평균 총수익률   ${pct(r.avgGrossReturn)}  ← 비용 빼기 전`);
+  console.log(`  평균 순수익률   ${pct(r.avgNetReturn)}  ← 비용 뺀 뒤`);
+  console.log(`  비용이 먹은 몫  ${pct(r.avgGrossReturn - r.avgNetReturn)} / 거래`);
+
+  console.log("\n" + "=".repeat(72));
+  const gross = r.avgGrossReturn;
+  const net = r.avgNetReturn;
+  if (gross <= 0) {
+    console.log("결론: 밤사이 수익 자체가 플러스가 아닙니다. 비용 이전에 전략 전제가 흔들립니다.");
+  } else if (net <= 0) {
+    console.log(`결론: 밤사이 수익(${pct(gross)})은 있으나 비용(${pct(gross - net)})이 이를 먹어 순손실입니다.`);
+  } else {
+    console.log(`결론: 비용 차감 후에도 거래당 평균 ${pct(net)} 남습니다.`);
+  }
+  console.log("=".repeat(72));
+  console.log("\n한계: 상장폐지 종목이 빠져 생존 편향이 있고, 시간외 종가 체결 가능성과");
+  console.log("      시가 매도 슬리피지를 반영하지 않았습니다. 실제 성과는 이보다 나쁩니다.");
+} finally {
+  await closeDb();
+}

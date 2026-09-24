@@ -3,6 +3,7 @@
 // 전 종목 2년치면 1만 회 넘게 호출하므로 한 시간 이상 걸립니다.
 // 중간에 끊겨도 다시 실행하면 이어서 받습니다(collect_progress).
 import { closeDb } from "../src/lib/db.ts";
+import { getRateLimitHits } from "../src/lib/kis/client.ts";
 import {
   doneCodes,
   fetchDailyPrices,
@@ -59,6 +60,7 @@ try {
       const eta = (mins / n) * (todo.length - n);
       console.log(
         `${n}/${todo.length}  성공 ${ok} 실패 ${failed}  누적 ${rows.toLocaleString()}행  ` +
+          `${((mins * 60) / n).toFixed(1)}초/종목  한도재시도 ${getRateLimitHits()}회  ` +
           `경과 ${mins.toFixed(1)}분  남은 ${eta.toFixed(0)}분`,
       );
     }

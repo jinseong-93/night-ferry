@@ -1,6 +1,7 @@
 // 백테스트용 저장소. 종목 마스터와 일봉을 다룹니다.
 import { db } from "@/lib/db";
 import type { Market } from "@/modules/backtest/cost";
+import type { Bar } from "@/modules/backtest/engine";
 import type { StockRow } from "@/modules/backtest/stockMaster";
 
 /** 종목 마스터를 저장합니다. 매번 전체를 덮어씁니다. */
@@ -63,3 +64,62 @@ export async function loadUniverse(): Promise<UniverseStock[]> {
   `;
   return rows;
 }
+
+/** 백테스트용 일봉을 날짜별로 묶어 읽습니다. */
+export async function loadBars(
+  fromDay: string,
+  toDay: string,
+  opts: { excludeByMaster?: boolean } = {},
+): Promise<{ days: string[]; barsByDay: Map<string, Bar[]> }> {
+  const sql = db();
+  // 제외 플래그는 "지금" 값이라 과거 시점에 그대로 적용할 수 없습니다.
+  // 그래도 관리종목·정리매매 같은 상태는 대체로 지속되므로 옵션으로 둡니다.
+  const rows = opts.excludeByMaster
+    ? await sql<BarRow[]>`
+        select p.code, s.market, to_char(p.trade_day,'YYYY-MM-DD') as trade_day,
+               p.open, p.high, p.low, p.close, p.volume, p.trade_value
+        from daily_prices p join stocks s on s.code = p.code
+        where p.trade_day between ${fromDay} and ${toDay}
+          and s.group_code = 'ST' and not s.is_preferred and not s.is_spac
+          and not s.is_managed and not s.is_suspended and not s.is_liquidating
+          and s.warn_level is null
+        order by p.trade_day`
+    : await sql<BarRow[]>`
+        select p.code, s.market, to_char(p.trade_day,'YYYY-MM-DD') as trade_day,
+               p.open, p.high, p.low, p.close, p.volume, p.trade_value
+        from daily_prices p join stocks s on s.code = p.code
+        where p.trade_day between ${fromDay} and ${toDay}
+          and s.group_code = 'ST' and not s.is_preferred and not s.is_spac
+        order by p.trade_day`;
+
+  const barsByDay = new Map<string, Bar[]>();
+  for (const r of rows) {
+    const bar: Bar = {
+      code: r.code,
+      market: r.market,
+      tradeDay: r.trade_day,
+      open: Number(r.open),
+      high: Number(r.high),
+      low: Number(r.low),
+      close: Number(r.close),
+      volume: Number(r.volume),
+      tradeValue: Number(r.trade_value),
+    };
+    const list = barsByDay.get(r.trade_day);
+    if (list) list.push(bar);
+    else barsByDay.set(r.trade_day, [bar]);
+  }
+  return { days: [...barsByDay.keys()].sort(), barsByDay };
+}
+
+type BarRow = {
+  code: string;
+  market: Market;
+  trade_day: string;
+  open: string | number;
+  high: string | number;
+  low: string | number;
+  close: string | number;
+  volume: string | number;
+  trade_value: string | number;
+};

@@ -38,6 +38,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** 초당 거래건수 초과. 잠시 쉬면 풀리므로 재시도 대상입니다. */
 const RATE_LIMIT_CODE = "EGW00201";
 
+/** 초당 한도에 걸려 재시도한 횟수. 수집 배치에서 간격 조정 판단에 씁니다. */
+let rateLimitHits = 0;
+export function getRateLimitHits(): number {
+  return rateLimitHits;
+}
+
 /**
  * 접근토큰 조회. DB에 캐시된 토큰이 10분 이상 남아 있으면 재사용합니다.
  * KIS는 토큰 발급을 1분에 1회로 제한하고, 잦은 재발급에 제재가 있을 수 있습니다.
@@ -115,6 +121,7 @@ export async function kisRequest<T extends KisResponse>(opts: {
     } catch (e) {
       const rateLimited = e instanceof KisError && String(e.message).includes(RATE_LIMIT_CODE);
       if (!rateLimited || attempt >= maxRetries) throw e;
+      rateLimitHits++;
       // 1초, 2초, 4초로 늘려가며 기다립니다.
       await sleep(1000 * 2 ** attempt);
     }
