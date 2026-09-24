@@ -10,9 +10,9 @@ export type Window = "exit" | "screening" | "filtering" | "buy" | "none";
 /**
  * 구간 경계 (KST, 분 단위).
  *
- * ⚠️ buy 구간의 끝(16:00)은 잠정값입니다.
- * 2026-09-14 KRX 제도 변경으로 시간외 단일가가 폐지되어, 종가 체결 구간이
- * 실제로 언제 끝나는지 확인되지 않았습니다. docs/DECISIONS.md D5 참고.
+ * 2026-09-14 KRX 제도 변경으로 시간외 단일가(16:00~18:00)는 폐지됐지만,
+ * 장후 시간외 종가매매(15:40~16:00)는 유지됩니다. 확인 근거는
+ * docs/troubleshooting/2026-09-24-종가구간-주문코드.md 참고.
  */
 const WINDOWS: ReadonlyArray<{ name: Exclude<Window, "none">; from: number; to: number }> = [
   { name: "exit", from: 9 * 60 + 5, to: 9 * 60 + 10 },       // 09:05~09:10 청산

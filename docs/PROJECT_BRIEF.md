@@ -341,7 +341,8 @@ create table market_events (
 | 현금 매도 | 〃 | TTTC0011U / VTTC0011U |
 
 - 도메인: 실전 `https://openapi.koreainvestment.com:9443`, 모의 `https://openapivts.koreainvestment.com:29443`
-- 주문 tr_id는 과거 TTTC0802U/0801U에서 **TTTC0012U/0011U로 변경됨** (블로그 자료 다수가 구버전)
+- 주문 tr_id는 과거 TTTC0802U/0801U에서 **TTTC0012U/0011U로 변경됨** (블로그 자료 다수가 구버전). 2026-09-24 공식 샘플로 재확인함
+- **`EXCG_ID_DVSN_CD`(거래소ID구분코드, `KRX`)가 주문 필수 파라미터로 추가됨.** 이 문서 작성 시점에는 없던 항목. `docs/troubleshooting/2026-09-24-종가구간-주문코드.md` 참고
 - 토큰 24시간 유효, 발급 1분 1회 제한 → 반드시 캐시
 - 모의투자는 초당 호출 한도가 낮음 → 호출 간격 제어
 - 모의투자 앱키는 실전과 별도 발급
