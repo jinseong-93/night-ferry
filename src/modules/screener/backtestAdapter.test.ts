@@ -69,3 +69,27 @@ describe("prevDayMap", () => {
     expect(prevDayMap(barsByDay, undefined).size).toBe(0);
   });
 });
+
+describe("수급 연결", () => {
+  const today = [bar("A", "d2", 11_000, 3e10, 2000)];
+  const prev = new Map([["A", bar("A", "d1", 10_000, 1e10, 1000)]]);
+
+  it("수급을 주면 채운다", () => {
+    const flows = new Map([["A", { foreignAmt: 500, instAmt: -200 }]]);
+    const r = toScreenInputs(today, prev, meta, flows)[0]!;
+    expect(r.foreignNet).toBe(500);
+    expect(r.institutionNet).toBe(-200);
+  });
+
+  it("수급을 안 주면 null 이라 규칙이 건너뛴다", () => {
+    const r = toScreenInputs(today, prev, meta)[0]!;
+    expect(r.foreignNet).toBeNull();
+    expect(r.institutionNet).toBeNull();
+  });
+
+  it("해당 종목 수급이 없으면 null 이다", () => {
+    const flows = new Map([["Z", { foreignAmt: 1, instAmt: 1 }]]);
+    const r = toScreenInputs(today, prev, meta, flows)[0]!;
+    expect(r.foreignNet).toBeNull();
+  });
+});

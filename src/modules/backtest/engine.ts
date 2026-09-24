@@ -232,6 +232,8 @@ export function screenerSelector(opts: {
   days: readonly string[];
   maxPicks: number;
   disabled?: readonly string[];
+  /** 날짜별 종목별 수급. 주면 "수급 주체" 규칙이 실제로 작동합니다. */
+  flows?: ReadonlyMap<string, ReadonlyMap<string, import("@/modules/screener/backtestAdapter").DayFlow>>;
   /** 날짜별 판정 결과를 받아 갑니다. 추림 과정을 기록할 때 씁니다. */
   onDay?: (day: string, total: number, passed: number) => void;
 }): Selector {
@@ -240,7 +242,7 @@ export function screenerSelector(opts: {
     const i = dayIndex.get(day);
     const prevDay = i !== undefined && i > 0 ? opts.days[i - 1] : undefined;
     const prev = prevDayMap(opts.barsByDay, prevDay);
-    const inputs = toScreenInputs(bars, prev, opts.metaByCode);
+    const inputs = toScreenInputs(bars, prev, opts.metaByCode, opts.flows?.get(day));
     const results = screenDay(inputs, opts.params, { disabled: opts.disabled });
 
     const passedCodes = new Set(results.filter((r) => r.passed).map((r) => r.code));

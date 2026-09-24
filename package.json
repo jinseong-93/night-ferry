@@ -18,7 +18,8 @@
     "dart:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/collect-disclosures.mjs",
     "reason:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/analyze-reason.mjs",
     "backtest:reason": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/backtest-reason.mjs",
-    "flows:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/collect-flows.mjs"
+    "flows:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/collect-flows.mjs",
+    "flows:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/analyze-flows.mjs"
   },
   "dependencies": {
     "next": "^16.3.6",

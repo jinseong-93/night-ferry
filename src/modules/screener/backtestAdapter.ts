@@ -17,10 +17,14 @@ export type StockMeta = {
  * 하루치 일봉을 ScreenInput 배열로 바꿉니다.
  * 전일 종가·거래량이 필요하므로 전날 데이터도 함께 받습니다.
  */
+export type DayFlow = { foreignAmt: number; instAmt: number };
+
 export function toScreenInputs(
   today: readonly Bar[],
   prevByCode: ReadonlyMap<string, Bar>,
   metaByCode: ReadonlyMap<string, StockMeta>,
+  /** 그날 종목별 수급. 없으면 규칙이 건너뜁니다. */
+  flowByCode?: ReadonlyMap<string, DayFlow>,
 ): ScreenInput[] {
   // 거래대금 순위는 그날 전체를 봐야 정해집니다.
   const ranked = assignTradeValueRank(today);
@@ -33,6 +37,7 @@ export function toScreenInputs(
     if (!prev) continue;
 
     const meta = metaByCode.get(b.code);
+    const flow = flowByCode?.get(b.code);
     out.push({
       code: b.code,
       market: b.market,
@@ -45,10 +50,10 @@ export function toScreenInputs(
       prevVolume: prev.volume,
       marketCap: meta?.marketCap ?? null,
       excludedByMaster: meta?.excludedByMaster ?? false,
-      // 과거 수급 데이터는 아직 수집하지 않았습니다.
-      // investor-trade-by-stock-daily 로 받으면 채울 수 있습니다.
-      foreignNet: null,
-      institutionNet: null,
+      // 수급 데이터가 있으면 채우고, 없으면 null 로 둬 규칙이 건너뜁니다.
+      // 금액 단위는 백만원입니다(API 원본). 부호만 보므로 단위는 상관없습니다.
+      foreignNet: flow ? flow.foreignAmt : null,
+      institutionNet: flow ? flow.instAmt : null,
       // 과거 VI 발동 이력도 없습니다.
       hasVi: null,
     });
