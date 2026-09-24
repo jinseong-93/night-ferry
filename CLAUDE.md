@@ -17,6 +17,7 @@
 | `docs/PROJECT_BRIEF.md` | 원본 기획. 전략·조사·시스템 설계·로드맵 | 큰 방향이 바뀔 때 |
 | `docs/PROJECT_SUMMARY.md` | 요약 + 인프라 제안 + 결정 현황 | 결정이 추가될 때 |
 | `docs/DECISIONS.md` | 미결정 항목 9개의 v0 값과 근거 (D1~D9) | 백테스트로 값이 바뀔 때 |
+| `docs/SETUP_API_KEYS.md` | API 키 발급 절차 | 발급 절차가 바뀔 때 |
 | `docs/reference/kis-autotrader.md` | 구코드에서 가져올 패턴 발췌 | 옮기고 나면 불필요 |
 | `docs/troubleshooting/` | 막혔다 푼 이야기 (포트폴리오 글감) | 해결 즉시 |
 | `DEVLOG.md` | 개발 일지 | **커밋마다** |
@@ -124,6 +125,7 @@ _(프로젝트 스캐폴딩 후 확정. 아래는 예정값.)_
 - 일정 시드:   `npm run events:seed` (달력 동기화 뒤에 실행)
 
 초기 세팅 순서는 `npm run db:init` → `calendar:sync` → `events:seed` 입니다.
+키 발급은 `docs/SETUP_API_KEYS.md` 를 보세요.
 
 ---
 
