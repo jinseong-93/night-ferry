@@ -253,6 +253,36 @@ create table if not exists disclosure_progress (
   updated_at timestamptz not null default now()
 );
 
+-- ── 투자자별 매매동향 (D1 수급 조건 검증용) ──────────────────────────────
+
+-- 종목별 일자별 외국인·기관·개인 순매수.
+-- 금액 단위는 백만원입니다(API 원본 그대로).
+-- 전 종목이 아니라 D1 후보가 된 적 있는 종목만 모읍니다. API 가 30일씩만
+-- 주어 전 종목이면 6시간이 넘습니다.
+create table if not exists investor_flows (
+  code          text not null,
+  trade_day     date not null,
+  close         int,
+  foreign_qty   bigint,          -- 외국인 순매수 수량
+  inst_qty      bigint,          -- 기관계 순매수 수량
+  person_qty    bigint,          -- 개인 순매수 수량
+  foreign_amt   bigint,          -- 외국인 순매수 대금(백만원)
+  inst_amt      bigint,          -- 기관계 순매수 대금(백만원)
+  person_amt    bigint,          -- 개인 순매수 대금(백만원)
+  primary key (code, trade_day)
+);
+create index if not exists investor_flows_day_idx on investor_flows (trade_day desc);
+
+create table if not exists flow_progress (
+  code       text primary key,
+  from_day   date not null,
+  to_day     date not null,
+  rows       int not null default 0,
+  status     text not null,
+  error      text,
+  updated_at timestamptz not null default now()
+);
+
 -- ── 마이그레이션 ────────────────────────────────────────────────────────
 --
 -- 주의: 위의 create table if not exists 는 테이블이 이미 있으면 통째로 건너뜁니다.

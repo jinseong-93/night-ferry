@@ -1,0 +1,80 @@
+// 투자자별 매매동향을 수집합니다. 실행: npm run flows:collect
+//
+// D1 후보가 된 적 있는 종목만 받습니다. 기준값을 나중에 바꿔 스윕할
+// 여유를 두려고 조건을 완화한 기준으로 대상을 뽑습니다.
+// API 가 30일씩만 주므로 종목당 17회입니다. 전 종목이면 6시간이 넘습니다.
+import { closeDb } from "../src/lib/db.ts";
+import { getRateLimitHits } from "../src/lib/kis/client.ts";
+import { loadBars, loadStockMeta } from "../src/modules/backtest/store.ts";
+import { prevDayMap, toScreenInputs } from "../src/modules/screener/backtestAdapter.ts";
+import { doneFlowCodes, fetchFlows, markFlow, saveFlows } from "../src/modules/screener/flows.ts";
+import { DEFAULT_PARAMS } from "../src/modules/screener/params.ts";
+import { screenDay } from "../src/modules/screener/rules.ts";
+
+for (const name of ["DATABASE_URL", "KIS_APP_KEY", "KIS_APP_SECRET", "KIS_ACCOUNT_NO"]) {
+  if (!process.env[name]) {
+    console.error(`환경변수 ${name} 가 설정되지 않았습니다.`);
+    process.exit(1);
+  }
+}
+
+try {
+  const { days, barsByDay } = await loadBars("2000-01-01", "2099-12-31");
+  const meta = await loadStockMeta();
+  const fromDay = days[0], toDay = days[days.length - 1];
+
+  // 기준값을 넓게 잡아 대상을 뽑습니다. 나중에 조건을 바꿔도 재수집이 없도록.
+  const loose = {
+    ...DEFAULT_PARAMS,
+    minChangeRate: 0.01,
+    minVolumeRatio: 1.2,
+    maxCloseToHigh: 0.05,
+    minMarketCap: 500,
+    requireNetBuying: false,
+  };
+
+  const targets = new Set();
+  for (let i = 1; i < days.length; i++) {
+    const bars = barsByDay.get(days[i]) ?? [];
+    const inputs = toScreenInputs(bars, prevDayMap(barsByDay, days[i - 1]), meta);
+    for (const r of screenDay(inputs, loose)) if (r.passed) targets.add(r.code);
+  }
+
+  const done = await doneFlowCodes(fromDay, toDay);
+  const todo = [...targets].filter((c) => !done.has(c)).sort();
+
+  console.log(`기간 ${fromDay} ~ ${toDay}`);
+  console.log(`대상 ${targets.size}종목 (완화 기준), 완료 ${done.size}, 남은 ${todo.length}`);
+  if (todo.length > 0) console.log(`예상 소요 약 ${Math.ceil((todo.length * 17 * 0.35) / 60)}분\n`);
+
+  const started = Date.now();
+  let ok = 0, failed = 0, rows = 0;
+
+  for (const [i, code] of todo.entries()) {
+    try {
+      const list = await fetchFlows(code, fromDay, toDay);
+      await saveFlows(list);
+      await markFlow(code, fromDay, toDay, list.length, "done");
+      ok++;
+      rows += list.length;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      await markFlow(code, fromDay, toDay, 0, "failed", msg);
+      failed++;
+      if (failed <= 5) console.error(`  ${code} 실패: ${msg}`);
+    }
+
+    const n = i + 1;
+    if (n % 25 === 0 || n === todo.length) {
+      const mins = (Date.now() - started) / 60_000;
+      console.log(
+        `${n}/${todo.length}  성공 ${ok} 실패 ${failed}  누적 ${rows.toLocaleString()}행  ` +
+          `${((mins * 60) / n).toFixed(1)}초/종목  한도재시도 ${getRateLimitHits()}회  ` +
+          `경과 ${mins.toFixed(1)}분  남은 ${((mins / n) * (todo.length - n)).toFixed(0)}분`,
+      );
+    }
+  }
+  console.log(`\n완료: 성공 ${ok}, 실패 ${failed}, 총 ${rows.toLocaleString()}행`);
+} finally {
+  await closeDb();
+}
