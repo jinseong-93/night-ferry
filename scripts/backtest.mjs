@@ -55,6 +55,7 @@ try {
       barsByDay,
       select: topByTradeValue(v.n, { maxPrice: v.maxPrice }),
       initialCapital: CAPITAL,
+      positionSlots: v.n,
     });
     results.push({ v, r });
     console.log(
@@ -92,6 +93,7 @@ try {
       onDay: (_d, total, passed) => { totalCand += total; totalPassed += passed; dayCount++; },
     }),
     initialCapital: CAPITAL,
+    positionSlots: 3,
   });
   results.push({ v: { label: "D1 스크리닝 3종목" }, r: screened });
 
@@ -119,6 +121,7 @@ try {
       days, barsByDay,
       select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, maxPicks: 3 }),
       initialCapital: CAPITAL,
+      positionSlots: 3,
       sellSlippageBps: bps,
     });
     const verdict = rr.avgNetReturn > 0 ? "플러스" : "마이너스";
@@ -139,6 +142,7 @@ try {
       days, barsByDay,
       select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, maxPicks: 3, disabled }),
       initialCapital: CAPITAL,
+      positionSlots: 3,
       sellSlippageBps: 10,
     });
 

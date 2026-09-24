@@ -34,6 +34,18 @@ export type BacktestInput = {
   initialCapital: number;
   cost?: CostParams;
   /**
+   * 한 번에 들고 갈 종목 수(자리 수). 자본을 이 수로 나눠 배분합니다.
+   *
+   * 통과 종목 수로 나누면 안 됩니다. 스크리닝을 1종목만 통과한 날 자본
+   * 전부를 한 종목에 넣게 되어, 선별이 엄격했던 날일수록 집중도가 올라가는
+   * 반대 방향의 위험이 생깁니다. 실제로 그렇게 만들어진 소수 거래가 성과
+   * 대부분을 만들어 결과가 왜곡됐습니다.
+   *
+   * D3 는 "3종목 × 33만원" 이고 후보가 적으면 나머지는 현금입니다.
+   * 생략하면 그날 고른 종목 수를 씁니다(과거 동작).
+   */
+  positionSlots?: number;
+  /**
    * 매도 슬리피지(bp). 09:05~09:10 은 하루 중 변동성이 가장 큰 구간이라
    * 시가에 그대로 팔리지 않습니다. 시가에서 이만큼 깎인 가격에 체결됐다고
    * 가정합니다. 10 = 0.1%.
@@ -123,7 +135,9 @@ export function runBacktest(input: BacktestInput): BacktestResult {
     const picks = input.select(bars, buyDay);
     if (picks.length === 0) continue;
 
-    const alloc = Math.floor(capital / picks.length);
+    // 자리 수로 나눕니다. 후보가 자리보다 적으면 나머지는 현금으로 남습니다.
+    const slots = Math.max(input.positionSlots ?? picks.length, picks.length);
+    const alloc = Math.floor(capital / slots);
     let dayPnl = 0;
     let dayTrades = 0;
 

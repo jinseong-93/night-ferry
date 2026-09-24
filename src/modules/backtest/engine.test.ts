@@ -204,3 +204,51 @@ describe("매도 슬리피지", () => {
     expect(diff).toBeGreaterThan(0.0025);
   });
 });
+
+describe("positionSlots — 자본 배분", () => {
+  /** 통과 종목이 1개뿐인 날 */
+  const oneCandidate = {
+    days: ["d1", "d2"],
+    barsByDay: new Map([
+      ["d1", [bar("A", "d1", 10_000, 10_000)]],
+      ["d2", [bar("A", "d2", 10_000, 11_000)]],
+    ]),
+    select: topByTradeValue(1),
+    initialCapital: 900_000,
+  };
+
+  it("자리 수를 안 주면 고른 종목 수로 나눈다 (과거 동작)", () => {
+    const r = runBacktest(oneCandidate);
+    expect(r.trades[0]!.qty).toBe(90); // 90만 전부
+  });
+
+  it("자리 수를 주면 후보가 적어도 그만큼만 넣는다", () => {
+    // 3자리인데 1종목만 통과 → 30만원만 투입, 나머지는 현금
+    const r = runBacktest({ ...oneCandidate, positionSlots: 3 });
+    expect(r.trades[0]!.qty).toBe(30);
+  });
+
+  it("후보가 자리보다 많으면 후보 수로 나눈다", () => {
+    // 자리가 2인데 3종목을 고르면 3으로 나눠야 다 삽니다.
+    const r = runBacktest({
+      days: ["d1", "d2"],
+      barsByDay: new Map([
+        ["d1", [bar("A","d1",10_000,10_000,3e10), bar("B","d1",10_000,10_000,2e10), bar("C","d1",10_000,10_000,1e10)]],
+        ["d2", [bar("A","d2",10_000,10_100), bar("B","d2",10_000,10_100), bar("C","d2",10_000,10_100)]],
+      ]),
+      select: topByTradeValue(3),
+      initialCapital: 900_000,
+      positionSlots: 2,
+    });
+    expect(r.tradeCount).toBe(3);
+    expect(r.trades.every((t) => t.qty === 30)).toBe(true);
+  });
+
+  it("집중 배분이 꼬리 손익을 부풀린다", () => {
+    const concentrated = runBacktest(oneCandidate);
+    const spread = runBacktest({ ...oneCandidate, positionSlots: 3 });
+    expect(Math.abs(concentrated.trades[0]!.netPnl)).toBeGreaterThan(
+      Math.abs(spread.trades[0]!.netPnl) * 2,
+    );
+  });
+});
