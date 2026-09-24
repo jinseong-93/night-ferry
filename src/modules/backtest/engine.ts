@@ -33,6 +33,16 @@ export type BacktestInput = {
   /** 시작 자본(원) */
   initialCapital: number;
   cost?: CostParams;
+  /**
+   * 매도 슬리피지(bp). 09:05~09:10 은 하루 중 변동성이 가장 큰 구간이라
+   * 시가에 그대로 팔리지 않습니다. 시가에서 이만큼 깎인 가격에 체결됐다고
+   * 가정합니다. 10 = 0.1%.
+   *
+   * 매수에는 적용하지 않습니다. 시간외 종가는 당일 종가로 체결되는
+   * 방식이라 가격 자체는 확정입니다. 대신 미체결 위험이 있는데 그건
+   * 모델에 없습니다(한계).
+   */
+  sellSlippageBps?: number;
 };
 
 export type TradeRecord = {
@@ -96,6 +106,7 @@ function nextOpen(
 
 export function runBacktest(input: BacktestInput): BacktestResult {
   const cost = input.cost ?? DEFAULT_COST;
+  const slip = (input.sellSlippageBps ?? 0) / 10_000;
   const trades: TradeRecord[] = [];
   const daily: DayRecord[] = [];
 
@@ -119,8 +130,10 @@ export function runBacktest(input: BacktestInput): BacktestResult {
     for (const p of picks) {
       const qty = Math.floor(alloc / p.close);
       if (qty < 1) continue; // 1주도 못 사면 건너뜁니다
-      const sellPrice = nextOpen(input.barsByDay, sellDay, p.code);
-      if (sellPrice === null) continue; // 다음 날 거래 없음
+      const rawOpen = nextOpen(input.barsByDay, sellDay, p.code);
+      if (rawOpen === null) continue; // 다음 날 거래 없음
+      // 슬리피지를 먹은 뒤 호가단위로 내림합니다.
+      const sellPrice = slip > 0 ? Math.floor(rawOpen * (1 - slip)) : rawOpen;
 
       const r = settle(
         { buyPrice: p.close, sellPrice, qty, market: p.market },

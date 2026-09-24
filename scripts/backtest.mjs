@@ -108,6 +108,28 @@ try {
     console.log(`  하루 평균: 후보 ${Math.round(totalCand / dayCount)}개 → 통과 ${(totalPassed / dayCount).toFixed(1)}개`);
   }
 
+  // ── 슬리피지 민감도 ───────────────────────────────────────────────
+  // 09:05~09:10 은 하루 중 변동성이 가장 큰 구간입니다. 시가에 그대로
+  // 팔리지 않으므로, 마진이 얇으면 이 한 줄이 결론을 뒤집습니다.
+  console.log("\n슬리피지 민감도 — D1 스크리닝 3종목");
+  console.log("  매도슬리피지".padEnd(16) + "누적".padStart(10) + "평균순익".padStart(11) + "판정".padStart(10));
+  for (const bps of [0, 10, 20, 30, 50]) {
+    const rr = runBacktest({
+      days, barsByDay,
+      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, maxPicks: 3 }),
+      initialCapital: CAPITAL,
+      sellSlippageBps: bps,
+    });
+    const verdict = rr.avgNetReturn > 0 ? "플러스" : "마이너스";
+    console.log(
+      `  ${String(bps).padStart(3)}bp (${(bps / 100).toFixed(2)}%)`.padEnd(16) +
+        pct(rr.totalReturn).padStart(10) +
+        pct(rr.avgNetReturn).padStart(11) +
+        verdict.padStart(10),
+    );
+  }
+  console.log("  ※ 시간외 종가 미체결 위험은 여전히 모델에 없습니다.");
+
   // 대표 전략 상세
   const best = results[0];
   const r = best.r;

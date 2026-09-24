@@ -164,3 +164,43 @@ describe("비용의 무게", () => {
     expect(noFee.finalCapital).toBeGreaterThan(withFee.finalCapital);
   });
 });
+
+describe("매도 슬리피지", () => {
+  const base = {
+    days: ["2026-01-05", "2026-01-06"],
+    barsByDay: new Map([
+      ["2026-01-05", [bar("A", "2026-01-05", 100_000, 99_000)]],
+      ["2026-01-06", [bar("A", "2026-01-06", 100_000, 101_000)]],
+    ]),
+    select: topByTradeValue(1),
+    initialCapital: 1_000_000,
+  };
+
+  it("슬리피지가 없으면 시가 그대로 판다", () => {
+    const r = runBacktest(base);
+    expect(r.trades[0]!.sellPrice).toBe(101_000);
+  });
+
+  it("슬리피지만큼 낮은 가격에 팔린다", () => {
+    // 20bp = 0.2%
+    const r = runBacktest({ ...base, sellSlippageBps: 20 });
+    expect(r.trades[0]!.sellPrice).toBe(100_798); // floor(101000 × 0.998)
+  });
+
+  it("슬리피지가 커지면 성과가 나빠진다", () => {
+    const none = runBacktest(base);
+    const some = runBacktest({ ...base, sellSlippageBps: 20 });
+    const lots = runBacktest({ ...base, sellSlippageBps: 50 });
+    expect(some.finalCapital).toBeLessThan(none.finalCapital);
+    expect(lots.finalCapital).toBeLessThan(some.finalCapital);
+  });
+
+  it("슬리피지 30bp 는 왕복 비용의 13% 를 더 얹는 셈이다", () => {
+    // 왕복 비용이 0.228% 인데 슬리피지 0.3% 는 그보다 큽니다.
+    // 이 전략에서 슬리피지가 비용만큼 중요하다는 뜻입니다.
+    const r = runBacktest({ ...base, sellSlippageBps: 30 });
+    const noSlip = runBacktest(base);
+    const diff = noSlip.avgNetReturn - r.avgNetReturn;
+    expect(diff).toBeGreaterThan(0.0025);
+  });
+});
