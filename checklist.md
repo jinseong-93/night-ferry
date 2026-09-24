@@ -1,0 +1,44 @@
+# 체크리스트 — 로드맵 0단계 스캐폴딩
+
+완료 기준은 `npm run build`와 `npm test`가 통과하는 것입니다.
+
+## 1. 프로젝트 설정
+- [x] `package.json` (name: night-ferry, scripts 6개)
+- [x] `tsconfig.json` (strict, `@/*` 경로 별칭)
+- [x] `next.config.mjs`
+- [x] `vercel.json` (리전 icn1, crons는 비움 — D8 미정)
+- [x] `vitest.config.ts`
+- [x] `.env.example`
+- [x] `npm install` 성공
+
+## 2. lib 기반 (구코드에서 이식)
+- [x] `src/lib/config.ts` — 안전 기본값, 실전 이중 잠금
+- [x] `src/lib/db.ts` — Neon 클라이언트, writeLog
+- [x] `src/lib/market.ts` — KST 유틸, 작업 구간 판정
+- [x] `src/lib/kis/client.ts` — 토큰 DB 캐시, throttle, rt_cd 체크
+- [x] `src/lib/broker/types.ts` — Broker 인터페이스
+- [x] `src/lib/broker/mock.ts` — MockBroker (로컬 개발·테스트용)
+
+## 3. 데이터
+- [x] `db/schema.sql` — 기존 4테이블 + 브리프 6장 신규 테이블
+- [x] `scripts/init-db.mjs`
+
+## 4. 구조
+- [x] `src/modules/` 5개 디렉터리 뼈대 (calendar, screener, briefing, trading, notifier)
+- [x] `src/app/layout.tsx`, `page.tsx`, `globals.css`
+
+## 5. 테스트
+- [x] `src/lib/market.test.ts` — 작업 구간 경계값
+- [x] `src/lib/config.test.ts` — DRY_RUN 기본값, 실전 이중 잠금
+- [x] `npm test` 통과
+- [x] `npm run build` 통과
+- [x] `npm run lint` 통과
+
+## 6. 마무리
+- [x] `DEVLOG.md` 항목 추가
+- [ ] git init + 첫 커밋 (사용자 확인 후)
+
+## 다음 단계로 넘길 것
+- Cron 라우트 — D5(종가 구간 주문코드) 확인 후
+- 휴장일 판정 — `calendar` 모듈(1단계) 완성 후 `market.ts`와 결합
+- 공개 웹 화면 — 7단계

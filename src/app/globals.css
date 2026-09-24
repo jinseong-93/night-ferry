@@ -1,0 +1,63 @@
+/* 전역 스타일과 색 토큰. 새 색을 임의로 추가하지 말고 여기 변수를 재사용하세요. */
+:root {
+  --bg: #ffffff;
+  --surface: #f7f7f8;
+  --border: #e4e4e7;
+  --text: #18181b;
+  --text-muted: #71717a;
+  --accent: #2563eb;
+
+  /* 국내 증시 관례. 상승·매수는 빨강, 하락·매도는 파랑입니다. */
+  --up: #d92d20;
+  --down: #1d4ed8;
+  --flat: #71717a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c0c0e;
+    --surface: #161619;
+    --border: #2a2a30;
+    --text: #f4f4f5;
+    --text-muted: #a1a1aa;
+    --accent: #60a5fa;
+
+    --up: #f87171;
+    --down: #60a5fa;
+    --flat: #a1a1aa;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "IBM Plex Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 숫자는 자릿수가 흔들리지 않게 합니다. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.up {
+  color: var(--up);
+}
+.down {
+  color: var(--down);
+}
+.flat {
+  color: var(--flat);
+}

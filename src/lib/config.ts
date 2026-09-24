@@ -1,0 +1,56 @@
+// 환경변수 파싱. 기본값은 항상 안전한 쪽(주문이 나가지 않는 쪽)으로 떨어집니다.
+
+export type KisMode = "paper" | "real";
+
+function required(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`환경변수 ${name} 가 설정되지 않았습니다.`);
+  return v;
+}
+
+function num(name: string, fallback: number): number {
+  const v = process.env[name];
+  if (v === undefined || v === "") return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n)) throw new Error(`환경변수 ${name} 는 숫자여야 합니다: ${v}`);
+  return n;
+}
+
+export function getConfig() {
+  const mode = (process.env.KIS_MODE ?? "paper") as KisMode;
+  if (mode !== "paper" && mode !== "real") {
+    throw new Error(`KIS_MODE 는 paper 또는 real 이어야 합니다: ${mode}`);
+  }
+  // 명시적으로 "false" 일 때만 꺼집니다. 오타나 미설정은 켜진 것으로 봅니다.
+  const dryRun = process.env.DRY_RUN !== "false";
+  const realTradingUnlocked = process.env.ALLOW_REAL_TRADING === "yes";
+
+  return {
+    mode,
+    dryRun,
+    realTradingUnlocked,
+    appKey: required("KIS_APP_KEY"),
+    appSecret: required("KIS_APP_SECRET"),
+    accountNo: required("KIS_ACCOUNT_NO"),
+    accountProduct: process.env.KIS_ACCOUNT_PRODUCT ?? "01",
+    maxOrderKrw: num("MAX_ORDER_KRW", 330_000),
+    maxOrdersPerDay: num("MAX_ORDERS_PER_DAY", 6),
+  };
+}
+
+export type Config = ReturnType<typeof getConfig>;
+
+/**
+ * 실제로 증권사에 주문을 보내도 되는 상태인지.
+ * 막힌 이유(why)를 함께 돌려줍니다. 텔레그램 알림에 그대로 실을 수 있게 하기 위해서입니다.
+ */
+export function canSendOrders(c: Pick<Config, "dryRun" | "mode" | "realTradingUnlocked">): {
+  ok: boolean;
+  why?: string;
+} {
+  if (c.dryRun) return { ok: false, why: "DRY_RUN=true (기록만 남김)" };
+  if (c.mode === "real" && !c.realTradingUnlocked) {
+    return { ok: false, why: "실전 모드이지만 ALLOW_REAL_TRADING=yes 가 아님" };
+  }
+  return { ok: true };
+}

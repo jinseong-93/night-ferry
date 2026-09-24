@@ -1,0 +1,21 @@
+# 구코드 — 참고용. 저장소에 넣지 않습니다.
+# 가져올 패턴은 docs/reference/kis-autotrader.md 에 추출해 두었습니다.
+/reference/
+
+# 의존성 / 빌드
+node_modules/
+.next/
+out/
+build/
+
+# 환경변수 — 절대 커밋하지 않습니다
+.env
+.env.local
+.env.*.local
+
+# 기타
+.DS_Store
+*.log
+.vercel
+next-env.d.ts
+*.tsbuildinfo
