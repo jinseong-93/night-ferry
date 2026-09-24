@@ -6,6 +6,7 @@ import { DEFAULT_COST, breakEvenReturn, roundTripCostRate } from "../src/modules
 import { runBacktest, screenerSelector, topByTradeValue } from "../src/modules/backtest/engine.ts";
 import { loadBars, loadStockMeta } from "../src/modules/backtest/store.ts";
 import { DEFAULT_PARAMS } from "../src/modules/screener/params.ts";
+import { RULE_NAMES } from "../src/modules/screener/rules.ts";
 
 if (!process.env.DATABASE_URL) {
   console.error("DATABASE_URL 환경변수가 설정되지 않았습니다.");
@@ -129,6 +130,43 @@ try {
     );
   }
   console.log("  ※ 시간외 종가 미체결 위험은 여전히 모델에 없습니다.");
+
+  // ── 규칙별 기여도 ─────────────────────────────────────────────────
+  // 규칙을 하나씩 꺼 보고 성과가 어떻게 변하는지 봅니다.
+  // 껐을 때 나아지면 그 규칙은 값어치를 못 하고 있다는 뜻입니다.
+  const runWith = (disabled) =>
+    runBacktest({
+      days, barsByDay,
+      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, maxPicks: 3, disabled }),
+      initialCapital: CAPITAL,
+      sellSlippageBps: 10,
+    });
+
+  const baseline = runWith([]);
+  console.log("\n규칙별 기여도 (슬리피지 10bp 기준)");
+  console.log("  전체 적용".padEnd(20) + pct(baseline.avgNetReturn).padStart(10) + String(baseline.tradeCount).padStart(7) + "건");
+  console.log("  " + "-".repeat(50));
+  console.log("  끈 규칙".padEnd(20) + "평균순익".padStart(10) + "거래".padStart(7) + "  판정");
+
+  const ablation = [];
+  for (const name of RULE_NAMES) {
+    const r = runWith([name]);
+    if (r.tradeCount === 0) continue;
+    const delta = baseline.avgNetReturn - r.avgNetReturn;
+    ablation.push({ name, delta, r });
+  }
+  // 기여도가 큰 순서로 (끄면 많이 나빠지는 규칙이 위)
+  ablation.sort((a, b) => b.delta - a.delta);
+  for (const a of ablation) {
+    const verdict = a.delta > 0.0005 ? "기여함" : a.delta < -0.0005 ? "해로움" : "중립";
+    console.log(
+      `  ${a.name}`.padEnd(20) +
+        pct(a.r.avgNetReturn).padStart(10) +
+        String(a.r.tradeCount).padStart(7) +
+        `  ${verdict}`,
+    );
+  }
+  console.log("  ※ '해로움' 은 그 조건을 빼면 성과가 나아진다는 뜻입니다. D1 기준값 재검토 대상.");
 
   // 대표 전략 상세
   const best = results[0];
