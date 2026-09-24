@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { Market } from "@/modules/backtest/cost";
 import type { Bar } from "@/modules/backtest/engine";
 import type { StockRow } from "@/modules/backtest/stockMaster";
+import type { StockMeta } from "@/modules/screener/backtestAdapter";
 
 /** 종목 마스터를 저장합니다. 매번 전체를 덮어씁니다. */
 export async function saveStocks(rows: readonly StockRow[]): Promise<number> {
@@ -123,3 +124,28 @@ type BarRow = {
   volume: string | number;
   trade_value: string | number;
 };
+
+/** 스크리닝에 필요한 종목 메타. 시총과 마스터 제외 여부입니다. */
+export async function loadStockMeta(): Promise<Map<string, StockMeta>> {
+  const sql = db();
+  const rows = await sql<{
+    code: string;
+    market_cap: string | number | null;
+    excluded: boolean;
+  }[]>`
+    select code, market_cap,
+           (group_code <> 'ST' or is_preferred or is_spac or is_managed
+            or is_suspended or is_liquidating or warn_level is not null
+            or is_unfaithful) as excluded
+    from stocks
+  `;
+  return new Map(
+    rows.map((r) => [
+      r.code,
+      {
+        marketCap: r.market_cap === null ? null : Number(r.market_cap),
+        excludedByMaster: r.excluded,
+      },
+    ]),
+  );
+}

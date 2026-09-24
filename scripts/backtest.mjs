@@ -3,8 +3,9 @@
 // 핵심 질문: 종가에 사서 다음 날 시가에 팔면, 왕복 비용을 빼고도 플러스인가?
 import { closeDb } from "../src/lib/db.ts";
 import { DEFAULT_COST, breakEvenReturn, roundTripCostRate } from "../src/modules/backtest/cost.ts";
-import { runBacktest, topByTradeValue } from "../src/modules/backtest/engine.ts";
-import { loadBars } from "../src/modules/backtest/store.ts";
+import { runBacktest, screenerSelector, topByTradeValue } from "../src/modules/backtest/engine.ts";
+import { loadBars, loadStockMeta } from "../src/modules/backtest/store.ts";
+import { DEFAULT_PARAMS } from "../src/modules/screener/params.ts";
 
 if (!process.env.DATABASE_URL) {
   console.error("DATABASE_URL 환경변수가 설정되지 않았습니다.");
@@ -65,6 +66,47 @@ try {
     );
   }
   console.log("-".repeat(72));
+
+  // ── D1 스크리닝 전략 ──────────────────────────────────────────────
+  const metaByCode = await loadStockMeta();
+  console.log("\nD1 스크리닝 적용 (docs/DECISIONS.md)");
+  console.log("  " + [
+    `거래대금 ${DEFAULT_PARAMS.maxTradeValueRank}위 이내`,
+    `${Math.round(DEFAULT_PARAMS.minTradeValue / 1e8)}억 이상`,
+    `상승률 ${pct(DEFAULT_PARAMS.minChangeRate)}~${pct(DEFAULT_PARAMS.maxChangeRate)}`,
+    `거래량 ${DEFAULT_PARAMS.minVolumeRatio * 100}%`,
+    `고가 -${pct(DEFAULT_PARAMS.maxCloseToHigh)} 이내`,
+    `시총 ${DEFAULT_PARAMS.minMarketCap}억 이상`,
+    `주가 ${(DEFAULT_PARAMS.maxPrice / 10000)}만원 이하`,
+  ].join(" · "));
+  console.log("  ※ 외국인·기관 순매수와 VI 는 과거 데이터가 없어 건너뜁니다.\n");
+
+  let totalCand = 0, totalPassed = 0, dayCount = 0;
+  const screened = runBacktest({
+    days, barsByDay,
+    select: screenerSelector({
+      params: DEFAULT_PARAMS,
+      metaByCode, barsByDay, days,
+      maxPicks: 3,
+      onDay: (_d, total, passed) => { totalCand += total; totalPassed += passed; dayCount++; },
+    }),
+    initialCapital: CAPITAL,
+  });
+  results.push({ v: { label: "D1 스크리닝 3종목" }, r: screened });
+
+  console.log("-".repeat(72));
+  console.log(
+    "D1 스크리닝 3종목".padEnd(26) +
+      pct(screened.totalReturn).padStart(9) +
+      String(screened.tradeCount).padStart(7) +
+      pct(screened.winRate).padStart(8) +
+      pct(screened.avgNetReturn).padStart(10) +
+      pct(screened.maxDrawdown).padStart(8),
+  );
+  console.log("-".repeat(72));
+  if (dayCount > 0) {
+    console.log(`  하루 평균: 후보 ${Math.round(totalCand / dayCount)}개 → 통과 ${(totalPassed / dayCount).toFixed(1)}개`);
+  }
 
   // 대표 전략 상세
   const best = results[0];

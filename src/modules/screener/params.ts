@@ -1,0 +1,62 @@
+// 1차 스크리닝 기준값.
+//
+// 실제 운영 값은 DB(strategy_params)에 둡니다. 저장소가 공개되고,
+// 백테스트로 자주 바뀌는 값이기 때문입니다. 아래는 docs/DECISIONS.md D1 의
+// v0 값이며 코드에는 틀만 남깁니다.
+import { db } from "@/lib/db";
+
+export type ScreenParams = {
+  /** 거래대금 순위 상한. 이 순위 안에 들어야 합니다. */
+  maxTradeValueRank: number;
+  /** 거래대금 하한(원) */
+  minTradeValue: number;
+  /** 상승률 하한 (0.02 = +2%) */
+  minChangeRate: number;
+  /** 상승률 상한 (0.15 = +15%) */
+  maxChangeRate: number;
+  /** 전일 대비 거래량 배수 하한 (1.5 = 150%) */
+  minVolumeRatio: number;
+  /** 종가가 고가 대비 이 비율 안에 있어야 합니다 (0.03 = -3% 이내) */
+  maxCloseToHigh: number;
+  /** 시가총액 하한(억원) */
+  minMarketCap: number;
+  /** 주가 상한(원). 100만원 규모에서 최소 3주를 확보하기 위한 조건입니다. */
+  maxPrice: number;
+  /** 외국인 또는 기관 순매수를 요구할지 */
+  requireNetBuying: boolean;
+};
+
+/** docs/DECISIONS.md D1 의 v0 값. 백테스트로 교체할 대상입니다. */
+export const DEFAULT_PARAMS: ScreenParams = {
+  maxTradeValueRank: 200,
+  minTradeValue: 10_000_000_000, // 100억
+  minChangeRate: 0.02,
+  maxChangeRate: 0.15,
+  minVolumeRatio: 1.5,
+  maxCloseToHigh: 0.03,
+  minMarketCap: 1_000, // 1000억
+  maxPrice: 100_000,
+  requireNetBuying: true,
+};
+
+const KEY = "screen_params";
+
+/** DB 에 저장된 기준값을 읽습니다. 없으면 기본값을 씁니다. */
+export async function loadParams(): Promise<ScreenParams> {
+  const sql = db();
+  const rows = await sql<{ value: Partial<ScreenParams> }[]>`
+    select value from strategy_params where key = ${KEY}
+  `;
+  return { ...DEFAULT_PARAMS, ...rows[0]?.value };
+}
+
+export async function saveParams(p: Partial<ScreenParams>, note?: string): Promise<void> {
+  const sql = db();
+  const merged = { ...DEFAULT_PARAMS, ...p };
+  await sql`
+    insert into strategy_params (key, value, note)
+    values (${KEY}, ${JSON.stringify(merged)}::jsonb, ${note ?? null})
+    on conflict (key) do update
+      set value = excluded.value, note = excluded.note, updated_at = now()
+  `;
+}

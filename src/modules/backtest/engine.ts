@@ -4,6 +4,8 @@
 // 100만원 규모에서는 "33만원으로 28만원짜리 주식 1주"처럼 잔돈이 남는 효과가
 // 무시할 수 없기 때문입니다.
 import { settle, type CostParams, type Market, DEFAULT_COST } from "@/modules/backtest/cost";
+import { prevDayMap, toScreenInputs } from "@/modules/screener/backtestAdapter";
+import { screenDay } from "@/modules/screener/rules";
 
 export type Bar = {
   code: string;
@@ -187,4 +189,39 @@ export function topByTradeValue(
       .sort((a, b) => b.tradeValue - a.tradeValue)
       .slice(0, n)
       .map((b) => ({ code: b.code, market: b.market, close: b.close }));
+}
+
+/**
+ * screener 규칙을 백테스트 selector 로 씁니다.
+ *
+ * 실시간 경로와 같은 규칙 함수를 통과시킨 뒤, 남은 종목 중 거래대금 상위
+ * maxPicks 개를 삽니다. D3 의 "최종 3종목"에 해당합니다.
+ */
+export function screenerSelector(opts: {
+  params: import("@/modules/screener/params").ScreenParams;
+  metaByCode: ReadonlyMap<string, import("@/modules/screener/backtestAdapter").StockMeta>;
+  barsByDay: ReadonlyMap<string, readonly Bar[]>;
+  days: readonly string[];
+  maxPicks: number;
+  disabled?: readonly string[];
+  /** 날짜별 판정 결과를 받아 갑니다. 추림 과정을 기록할 때 씁니다. */
+  onDay?: (day: string, total: number, passed: number) => void;
+}): Selector {
+  const dayIndex = new Map(opts.days.map((d, i) => [d, i]));
+  return (bars, day) => {
+    const i = dayIndex.get(day);
+    const prevDay = i !== undefined && i > 0 ? opts.days[i - 1] : undefined;
+    const prev = prevDayMap(opts.barsByDay, prevDay);
+    const inputs = toScreenInputs(bars, prev, opts.metaByCode);
+    const results = screenDay(inputs, opts.params, { disabled: opts.disabled });
+
+    const passedCodes = new Set(results.filter((r) => r.passed).map((r) => r.code));
+    opts.onDay?.(day, inputs.length, passedCodes.size);
+
+    return [...bars]
+      .filter((b) => passedCodes.has(b.code))
+      .sort((a, b) => b.tradeValue - a.tradeValue)
+      .slice(0, opts.maxPicks)
+      .map((b) => ({ code: b.code, market: b.market, close: b.close }));
+  };
 }

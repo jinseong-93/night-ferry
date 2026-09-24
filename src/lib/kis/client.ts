@@ -38,6 +38,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** 초당 거래건수 초과. 잠시 쉬면 풀리므로 재시도 대상입니다. */
 const RATE_LIMIT_CODE = "EGW00201";
 
+/** 재시도 대기 시간(ms). 짧게 시작해 늘립니다. */
+const BACKOFF_MS = [300, 800, 2000, 4000] as const;
+
 /** 초당 한도에 걸려 재시도한 횟수. 수집 배치에서 간격 조정 판단에 씁니다. */
 let rateLimitHits = 0;
 export function getRateLimitHits(): number {
@@ -114,7 +117,7 @@ export async function kisRequest<T extends KisResponse>(opts: {
   /** 초당 한도(EGW00201)에 걸렸을 때 재시도 횟수. */
   retries?: number;
 }): Promise<{ body: T; trCont: string }> {
-  const maxRetries = opts.retries ?? 3;
+  const maxRetries = opts.retries ?? 4;
   for (let attempt = 0; ; attempt++) {
     try {
       return await kisRequestOnce<T>(opts);
@@ -122,8 +125,10 @@ export async function kisRequest<T extends KisResponse>(opts: {
       const rateLimited = e instanceof KisError && String(e.message).includes(RATE_LIMIT_CODE);
       if (!rateLimited || attempt >= maxRetries) throw e;
       rateLimitHits++;
-      // 1초, 2초, 4초로 늘려가며 기다립니다.
-      await sleep(1000 * 2 ** attempt);
+      // 첫 재시도를 짧게 잡습니다. KIS 의 초당 한도는 1초 미만 창으로 보여
+      // 300ms 만 쉬어도 대개 풀립니다. 1초부터 시작하면 대기가 수집 시간의
+      // 절반을 넘게 잡아먹습니다. 안 풀리면 800ms, 2s, 4s 로 늘립니다.
+      await sleep(BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]!);
     }
   }
 }
