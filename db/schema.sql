@@ -164,3 +164,72 @@ create table if not exists next_day_outcome (
   unique (krx_day, symbol)
 );
 create index if not exists next_day_outcome_krx_day_idx on next_day_outcome (krx_day desc);
+
+-- ── 백테스트 (로드맵 2단계) ─────────────────────────────────────────────
+
+-- 종목 마스터. KIS 공개 마스터 파일(kospi_code.mst / kosdaq_code.mst)에서 채웁니다.
+-- D1 하드 제외 조건 대부분이 여기 플래그로 해결됩니다.
+-- 주의: 현재 상장 종목만 들어 있어 상장폐지 종목이 빠집니다(생존 편향).
+create table if not exists stocks (
+  code            text primary key,      -- 단축코드 6자리
+  name            text not null,
+  market          text not null,         -- KOSPI / KOSDAQ
+  group_code      text not null,         -- ST=주식 EF=ETF EN=ETN RT=리츠 ...
+  -- 제외 플래그
+  is_spac         boolean not null default false,
+  is_preferred    boolean not null default false,  -- 우선주
+  is_etp          boolean not null default false,  -- ETF / ETN
+  is_managed      boolean not null default false,  -- 관리종목
+  is_suspended    boolean not null default false,  -- 거래정지
+  is_liquidating  boolean not null default false,  -- 정리매매
+  warn_level      text,                            -- 시장경고 구분
+  is_warn_pending boolean not null default false,  -- 경고예고
+  is_unfaithful   boolean not null default false,  -- 불성실공시
+  is_overheated   boolean not null default false,  -- 단기과열
+  -- 참고 정보
+  listed_shares   bigint,
+  market_cap      bigint,                -- 억원 단위 (마스터 파일 기준)
+  par_value       int,
+  listed_date     date,
+  updated_at      timestamptz not null default now()
+);
+create index if not exists stocks_market_idx on stocks (market);
+
+-- 과거 일봉. inquire-daily-itemchartprice 로 채웁니다.
+-- 거래대금(trade_value)을 API 가 직접 주므로 계산하지 않습니다.
+create table if not exists daily_prices (
+  code        text not null,
+  trade_day   date not null,
+  open        int not null,
+  high        int not null,
+  low         int not null,
+  close       int not null,
+  volume      bigint not null,
+  trade_value bigint not null,   -- 거래대금(원)
+  -- 락 구분 코드. 권리락·배당락 등이 있는 날은 전일 대비 계산이 왜곡됩니다.
+  flag_code   text,
+  split_rate  numeric,
+  primary key (code, trade_day)
+);
+create index if not exists daily_prices_day_idx on daily_prices (trade_day desc);
+create index if not exists daily_prices_day_value_idx on daily_prices (trade_day desc, trade_value desc);
+
+-- 수집 진행 상태. 중간에 끊겨도 이어서 받기 위한 것입니다.
+create table if not exists collect_progress (
+  code        text primary key,
+  from_day    date not null,
+  to_day      date not null,
+  rows        int not null default 0,
+  status      text not null,     -- done / failed
+  error       text,
+  updated_at  timestamptz not null default now()
+);
+
+-- ── 마이그레이션 ────────────────────────────────────────────────────────
+--
+-- 주의: 위의 create table if not exists 는 테이블이 이미 있으면 통째로 건너뜁니다.
+-- 즉 기존 테이블에 컬럼을 추가하지 않습니다. 컬럼을 새로 넣을 때는
+-- create 문과 함께 아래에 alter 문도 적어야 합니다. 둘 다 있어야
+-- 새 DB(create 로 생성)와 기존 DB(alter 로 추가) 모두에서 같은 결과가 납니다.
+
+alter table stocks add column if not exists group_code text not null default '';
