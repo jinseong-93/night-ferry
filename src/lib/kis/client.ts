@@ -83,6 +83,9 @@ type KisResponse = { rt_cd: string; msg_cd?: string; msg1?: string; [k: string]:
 /**
  * KIS API 호출.
  * 주의: KIS는 실패를 HTTP 200 본문에 담아 보냅니다. rt_cd === "0" 이 성공입니다.
+ *
+ * 연속조회(페이지네이션)가 있는 API는 요청에 trCont 를 넣고,
+ * 응답의 trCont 가 "M" 또는 "F" 면 다음 페이지가 있습니다.
  */
 export async function kisRequest<T extends KisResponse>(opts: {
   method: "GET" | "POST";
@@ -90,7 +93,9 @@ export async function kisRequest<T extends KisResponse>(opts: {
   trId: string;
   query?: Record<string, string>;
   body?: Record<string, string>;
-}): Promise<T> {
+  /** 연속조회 시 "N". 첫 호출은 비웁니다. */
+  trCont?: string;
+}): Promise<{ body: T; trCont: string }> {
   const c = getConfig();
   const token = await getAccessToken();
   const url = new URL(BASE_URL[c.mode] + opts.path);
@@ -107,6 +112,7 @@ export async function kisRequest<T extends KisResponse>(opts: {
       appsecret: c.appSecret,
       tr_id: opts.trId,
       custtype: "P",
+      ...(opts.trCont ? { tr_cont: opts.trCont } : {}),
     },
     cache: "no-store",
   };
@@ -123,5 +129,5 @@ export async function kisRequest<T extends KisResponse>(opts: {
       data,
     );
   }
-  return data;
+  return { body: data, trCont: res.headers.get("tr_cont") ?? "" };
 }

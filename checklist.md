@@ -44,3 +44,27 @@
 - Cron 라우트 — D5(종가 구간 주문코드) 확인 후
 - 휴장일 판정 — `calendar` 모듈(1단계) 완성 후 `market.ts`와 결합
 - 공개 웹 화면 — 7단계
+
+---
+
+# 체크리스트 — 로드맵 1단계 calendar
+
+## 거래일 판정 (완료)
+- [x] `date.ts` — YYYY-MM-DD 산술 (UTC 기준, 타임존 무관)
+- [x] `tradingDay.ts` — `dayStatus` / `isTradingDay` / `nextTradingDay` / `prevTradingDay`
+- [x] `holidays.ts` — KIS `chk-holiday`(CTCA0903R) 조회, 연속조회, 1일 1회 제한 가드
+- [x] `store.ts` — `krx_calendar` 조회
+- [x] `kisRequest` 연속조회(tr_cont) 지원
+- [x] `krx_calendar` 스키마 확장 (플래그 4개)
+- [x] `scripts/sync-calendar.mjs` + `npm run calendar:sync`
+- [x] 테스트 22개 (날짜 산술 9, 거래일 판정 13)
+- [ ] **KIS 실서버 검증** — 계좌 생기면 `npm run calendar:sync` 로 응답 확인
+
+## 경제 이벤트 (미착수)
+- [ ] `market_events` 입력 — 2026년 남은 한·미 고정 일정
+- [ ] 미국 서머타임 변환 (2026-11-01 종료)
+- [ ] `affected_krx_day` 계산
+- [ ] 규칙 생성 일정 (국내 옵션 만기 둘째 목요일, 수출입 동향 매월 1일)
+- [ ] DART 실적 공시 일일 배치
+- [ ] 미국 실적 주 1회 배치 (D6의 24개 기업)
+- [ ] D4 판정 — importance=3 이벤트가 내일이면 매수 안 함

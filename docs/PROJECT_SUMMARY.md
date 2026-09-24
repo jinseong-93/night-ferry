@@ -92,7 +92,11 @@
 
 상세는 `PROJECT_BRIEF.md` 12장, 설계 판단 근거는 루트의 `context-notes.md`에 있습니다.
 
-다음은 **1단계 `calendar`** 입니다. `market.ts`가 휴장일을 모르는 상태라, 거래일 판정을 완성하려면 이게 먼저 필요합니다.
+**1단계 `calendar`는 거래일 판정까지 완료했습니다.** KIS 국내휴장일조회(CTCA0903R)로 `krx_calendar`를 채우고, `isTradingDay` / `nextTradingDay` / `prevTradingDay`를 제공합니다. 테스트 41개 통과.
+
+달력에 없는 날은 "열림"으로 추측하지 않고 거래하지 않습니다. 종가매매는 오늘 사서 다음 거래일 아침에 팔기 때문에, 휴장일을 잘못 알면 하룻밤이 아니라 사흘을 들고 있게 됩니다.
+
+**남은 것은 경제 이벤트입니다.** `market_events`, 미국 서머타임 변환, `affected_krx_day` 계산, DART 실적 배치.
 
 ---
 

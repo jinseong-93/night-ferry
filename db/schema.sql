@@ -82,10 +82,17 @@ create table if not exists market_events (
 create index if not exists market_events_affected_idx on market_events (affected_krx_day);
 
 -- 한국 거래일 달력. 휴장일 판정의 근거입니다.
+-- KIS 국내휴장일조회(CTCA0903R)로 채웁니다. 그 API는 1일 1회 호출 권장이라
+-- 한 번 받을 때 네 가지 플래그를 전부 저장해 재조회를 피합니다.
+-- 주문 가능 여부 판단에는 is_open(개장일여부)을 씁니다.
 create table if not exists krx_calendar (
-  krx_day     date primary key,
-  is_open     boolean not null,
-  note        text
+  krx_day           date primary key,
+  is_open           boolean not null,   -- 개장일여부 opnd_yn
+  is_business_day   boolean,            -- 영업일여부 bzdy_yn
+  is_trading_day    boolean,            -- 거래일여부 tr_day_yn
+  is_settlement_day boolean,            -- 결제일여부 sttl_day_yn
+  note              text,
+  updated_at        timestamptz not null default now()
 );
 
 -- 실적 추적 기업. docs/DECISIONS.md D6

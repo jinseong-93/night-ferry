@@ -2,7 +2,13 @@
 //
 // 주의: 이 파일은 휴장일을 모릅니다. 시계와 요일만 봅니다.
 // 휴장일 판정은 calendar 모듈이 제공하고, 호출부에서 조합합니다.
-//   if (await isTradingDay(today) && currentWindow() === "buy") { ... }
+//
+//   const today = kstDate();
+//   const cal = await loadCalendar(today, addDays(today, 30));
+//   if (currentWindow() !== "buy") return;
+//   if (!isTradingDay(today, cal)) return;
+//   const sellDay = nextTradingDay(today, cal);
+//   if (sellDay === null) return;   // 달력을 모르면 사지 않습니다
 
 /** 우리가 실제로 행동하는 구간. 서로 겹치지 않습니다. */
 export type Window = "exit" | "screening" | "filtering" | "buy" | "none";

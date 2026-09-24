@@ -33,9 +33,11 @@
 
 ### 현재 상태
 
-진행 순서는 `docs/PROJECT_BRIEF.md` 10장 로드맵을 따릅니다. **0단계(스캐폴딩) 완료, 다음은 1단계 `calendar`.**
+진행 순서는 `docs/PROJECT_BRIEF.md` 10장 로드맵을 따릅니다. **0단계 완료. 1단계 `calendar`는 거래일 판정까지 완료, 경제 이벤트가 남았습니다.**
 
-0단계에서 만든 것은 lib 기반(config·db·market·kis/client·broker), DB 스키마 11개 테이블, 테스트 19개입니다.
+- 0단계 — lib 기반(config·db·market·kis/client·broker), DB 스키마 11개 테이블
+- 1단계 (진행 중) — 거래일 판정 완료(`isTradingDay` / `nextTradingDay` / KIS 휴장일 동기화). **경제 이벤트(`market_events`, 서머타임, `affected_krx_day`)는 미착수**
+
 스크리닝·주문·텔레그램·공개 웹은 아직 없습니다. 기준값(D1·D2)과 주문코드(D5)가 미확정이기 때문입니다.
 
 구코드는 `reference/kis-autotrader/`에 있고 `.gitignore`로 저장소에서 제외했습니다.
@@ -43,7 +45,24 @@
 
 #### 지금 막혀 있는 것
 
-- **`market.ts`가 휴장일을 모릅니다.** 시계와 요일만 봅니다. 1단계 `calendar`의 `isTradingDay()`와 호출부에서 조합해야 합니다.
+- **거래일 달력이 KIS 실서버에서 검증되지 않았습니다.** 순수 로직은 테스트 22개로 덮었지만, `chk-holiday` 응답을 실제로 받아본 적은 없습니다. 계좌가 생기면 `npm run calendar:sync` 로 먼저 확인하세요.
+- **`krx_calendar`가 비어 있으면 모든 날이 `unknown`이고 거래가 일어나지 않습니다.** 이건 버그가 아니라 의도된 안전 기본값입니다.
+
+#### 거래일 판정 사용법
+
+`market.ts`는 시계와 요일만 압니다. 휴장일은 `calendar`가 압니다. 호출부에서 조합하세요.
+
+```ts
+const today = kstDate();
+const cal = await loadCalendar(today, addDays(today, 30));
+if (currentWindow() !== "buy") return;
+if (!isTradingDay(today, cal)) return;
+const sellDay = nextTradingDay(today, cal);
+if (sellDay === null) return;   // 달력을 모르면 사지 않습니다
+```
+
+**`nextTradingDay`가 `null`이면 "다음 거래일이 없다"가 아니라 "모른다"입니다.** 반드시 매수를 건너뛰세요.
+**⚠️ `국내휴장일조회(CTCA0903R)`는 1일 1회 호출 제한이 있습니다.** `syncCalendar()`를 `force` 없이 호출해 제한이 걸리게 하세요.
 
 #### 주문 구현 시 (6단계) 반드시 확인할 것
 
@@ -88,6 +107,7 @@ _(프로젝트 스캐폴딩 후 확정. 아래는 예정값.)_
 - 테스트:    `npm test`
 - 린트:      `npm run lint`
 - DB 초기화:  `npm run db:init`
+- 달력 동기화: `npm run calendar:sync [YYYY-MM-DD]` (KIS 키 필요. 1일 1회만)
 
 ---
 
