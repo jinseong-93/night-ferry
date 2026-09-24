@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { decidePause } from "@/modules/calendar/events";
 import {
   isKrQuadWitching,
   krOptionExpiry,
   nthWeekdayOfMonth,
+  quadWitchingEvents,
   usOptionExpiry,
 } from "@/modules/calendar/expiry";
+import { instantToKst } from "@/modules/calendar/timezone";
+import { nextTradingDay } from "@/modules/calendar/tradingDay";
 
 describe("nthWeekdayOfMonth", () => {
   it("2026년 9월 1일은 화요일이다", () => {
@@ -44,5 +48,46 @@ describe("미국 옵션 만기 — 셋째 금요일", () => {
 
   it("2026년 10월은 16일이다", () => {
     expect(usOptionExpiry(2026, 10)).toBe("2026-10-16");
+  });
+});
+
+describe("quadWitchingEvents — D4 동시만기 규칙", () => {
+  const events = quadWitchingEvents(2026);
+
+  it("연 4회다", () => {
+    expect(events).toHaveLength(4);
+    expect(events.every((e) => e.importance === 3)).toBe(true);
+  });
+
+  it("각 분기 둘째 목요일 09:00 KST 다", () => {
+    expect(events.map((e) => instantToKst(e.at))).toEqual([
+      { date: "2026-03-12", hour: 9, minute: 0 },
+      { date: "2026-06-11", hour: 9, minute: 0 },
+      { date: "2026-09-10", hour: 9, minute: 0 },
+      { date: "2026-12-10", hour: 9, minute: 0 },
+    ]);
+  });
+
+  it("만기일 전날 매수가 걸러진다", () => {
+    // 09-10(목)이 동시만기. 09-09(수)에 사면 09-10 09:05 에 팔게 되는데,
+    // 만기일 09:00 이벤트가 보유 구간 [09-09 15:40, 09-10 09:10) 안에 있다.
+    const cal = new Map([
+      ["2026-09-09", true],
+      ["2026-09-10", true],
+    ]);
+    const sellDay = nextTradingDay("2026-09-09", cal);
+    const d = decidePause("2026-09-09", sellDay, events);
+    expect(d.pause).toBe(true);
+    expect(d.pause && d.reason).toContain("동시만기");
+  });
+
+  it("만기일 당일 매수는 걸러지지 않는다", () => {
+    // 만기일 15:40 에 사면 만기는 이미 지났다. 밤사이 리스크가 없다.
+    const cal = new Map([
+      ["2026-09-10", true],
+      ["2026-09-11", true],
+    ]);
+    const sellDay = nextTradingDay("2026-09-10", cal);
+    expect(decidePause("2026-09-10", sellDay, events)).toEqual({ pause: false });
   });
 });

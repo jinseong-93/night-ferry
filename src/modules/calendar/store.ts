@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { MarketEvent } from "@/modules/calendar/events";
 import { affectedKrxDay } from "@/modules/calendar/events";
 import type { Calendar } from "@/modules/calendar/tradingDay";
+import type { TrackedCompany } from "@/modules/calendar/trackedCompanies";
 
 type Row = { krx_day: string; is_open: boolean };
 
@@ -76,4 +77,20 @@ export async function saveEvents(events: readonly MarketEvent[], cal: Calendar):
     saved++;
   }
   return saved;
+}
+
+/** 실적 추적 기업 목록을 저장합니다. next_earnings 는 주 1회 배치가 따로 채웁니다. */
+export async function saveTrackedCompanies(companies: readonly TrackedCompany[]): Promise<number> {
+  const sql = db();
+  for (const c of companies) {
+    await sql`
+      insert into tracked_companies (ticker, name, country, related_sectors)
+      values (${c.ticker}, ${c.name}, ${c.country}, ${c.relatedSectors})
+      on conflict (ticker) do update
+        set name            = excluded.name,
+            related_sectors = excluded.related_sectors,
+            updated_at      = now()
+    `;
+  }
+  return companies.length;
 }

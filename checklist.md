@@ -70,8 +70,18 @@
 - [x] `scripts/seed-events.mjs` + `npm run events:seed`
 - [x] 테스트 38개 (타임존 7, 만기 8, 이벤트 17, 시드 6)
 
-## 남은 것 (API 키 필요)
+## 규칙 생성 일정·추적 기업 (완료)
+- [x] `quadWitchingEvents` — 동시만기일을 이벤트로 생성. **D4의 "동시만기일 전날 쉼"이 코드에 없던 것을 메움**
+- [x] `trackedCompanies.ts` — D6의 25개. `saveTrackedCompanies`
+- [x] `scripts/seed-events.mjs` 에 동시만기·추적 기업 추가
+- [x] 테스트 8개 추가 (동시만기 4, 추적 기업 4)
+
+## 남은 것 (API 키 필요 — 키 생기기 전엔 쓰지 않음)
 - [ ] DART 실적 공시 일일 배치 — `DART_API_KEY` 발급 후
-- [ ] 미국 실적 주 1회 배치 (D6의 24개 기업) — Anthropic 웹 검색
-- [ ] 수출입 동향(매월 1일) 등 나머지 규칙 생성 일정
+- [ ] 미국 실적 주 1회 배치 — `tracked_companies.next_earnings` 를 채움. Anthropic 웹 검색
+- [ ] 수출입 동향(매월 1일) — 발표 시각 미확인이라 보류
+- [ ] 코스피200 정기변경(6·12월) — 반고정. 발표 시 확인
 - [ ] **KIS 실서버 검증** — 계좌 생기면 `npm run calendar:sync`
+
+> 미검증 파일이 이미 `kis/client.ts`, `holidays.ts` 둘입니다.
+> 키 없이 외부 API 클라이언트를 더 쓰면 나중에 한꺼번에 디버깅하게 됩니다.
