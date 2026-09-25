@@ -66,50 +66,67 @@ export async function loadUniverse(): Promise<UniverseStock[]> {
   return rows;
 }
 
-/** 백테스트용 일봉을 날짜별로 묶어 읽습니다. */
+/**
+ * 백테스트용 일봉을 날짜별로 묶어 읽습니다.
+ *
+ * 월 단위로 끊어 읽습니다. 121만 행을 한 번에 요청하면 Supabase 의
+ * statement timeout 에 걸립니다. 한 번에 다 받으려다 세 번 실패했습니다
+ * (메모리 부족 2회, 타임아웃 1회).
+ */
 export async function loadBars(
   fromDay: string,
   toDay: string,
   opts: { excludeByMaster?: boolean } = {},
 ): Promise<{ days: string[]; barsByDay: Map<string, Bar[]> }> {
   const sql = db();
-  // 제외 플래그는 "지금" 값이라 과거 시점에 그대로 적용할 수 없습니다.
-  // 그래도 관리종목·정리매매 같은 상태는 대체로 지속되므로 옵션으로 둡니다.
-  const rows = opts.excludeByMaster
-    ? await sql<BarRow[]>`
-        select p.code, s.market, to_char(p.trade_day,'YYYY-MM-DD') as trade_day,
-               p.open, p.high, p.low, p.close, p.volume, p.trade_value
-        from daily_prices p join stocks s on s.code = p.code
-        where p.trade_day between ${fromDay} and ${toDay}
-          and s.group_code = 'ST' and not s.is_preferred and not s.is_spac
-          and not s.is_managed and not s.is_suspended and not s.is_liquidating
-          and s.warn_level is null
-        order by p.trade_day`
-    : await sql<BarRow[]>`
-        select p.code, s.market, to_char(p.trade_day,'YYYY-MM-DD') as trade_day,
-               p.open, p.high, p.low, p.close, p.volume, p.trade_value
-        from daily_prices p join stocks s on s.code = p.code
-        where p.trade_day between ${fromDay} and ${toDay}
-          and s.group_code = 'ST' and not s.is_preferred and not s.is_spac
-        order by p.trade_day`;
-
   const barsByDay = new Map<string, Bar[]>();
-  for (const r of rows) {
-    const bar: Bar = {
-      code: r.code,
-      market: r.market,
-      tradeDay: r.trade_day,
-      open: Number(r.open),
-      high: Number(r.high),
-      low: Number(r.low),
-      close: Number(r.close),
-      volume: Number(r.volume),
-      tradeValue: Number(r.trade_value),
-    };
-    const list = barsByDay.get(r.trade_day);
-    if (list) list.push(bar);
-    else barsByDay.set(r.trade_day, [bar]);
+
+  // 실제 데이터 범위를 먼저 확인해 불필요한 구간을 돌지 않습니다.
+  const [range] = await sql<{ a: string | null; b: string | null }[]>`
+    select to_char(min(trade_day),'YYYY-MM-DD') a, to_char(max(trade_day),'YYYY-MM-DD') b
+    from daily_prices where trade_day between ${fromDay} and ${toDay}
+  `;
+  if (!range?.a || !range?.b) return { days: [], barsByDay };
+
+  const last: string = range.b;
+  for (let cursor: string = range.a; cursor <= last; ) {
+    // 한 달씩
+    const d = new Date(`${cursor}T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() + 1);
+    const next = d.toISOString().slice(0, 10);
+    const chunkEnd: string = next > last ? last : next;
+
+    const rows = opts.excludeByMaster
+      ? await sql<BarRow[]>`
+          select p.code, s.market, to_char(p.trade_day,'YYYY-MM-DD') as trade_day,
+                 p.open, p.high, p.low, p.close, p.volume, p.trade_value
+          from daily_prices p join stocks s on s.code = p.code
+          where p.trade_day >= ${cursor} and p.trade_day <= ${chunkEnd}
+            and s.group_code = 'ST' and not s.is_preferred and not s.is_spac
+            and not s.is_managed and not s.is_suspended and not s.is_liquidating
+            and s.warn_level is null`
+      : await sql<BarRow[]>`
+          select p.code, s.market, to_char(p.trade_day,'YYYY-MM-DD') as trade_day,
+                 p.open, p.high, p.low, p.close, p.volume, p.trade_value
+          from daily_prices p join stocks s on s.code = p.code
+          where p.trade_day >= ${cursor} and p.trade_day <= ${chunkEnd}
+            and s.group_code = 'ST' and not s.is_preferred and not s.is_spac`;
+
+    for (const r of rows) {
+      const bar: Bar = {
+        code: r.code, market: r.market, tradeDay: r.trade_day,
+        open: Number(r.open), high: Number(r.high), low: Number(r.low),
+        close: Number(r.close), volume: Number(r.volume), tradeValue: Number(r.trade_value),
+      };
+      const list = barsByDay.get(r.trade_day);
+      if (list) list.push(bar);
+      else barsByDay.set(r.trade_day, [bar]);
+    }
+
+    if (chunkEnd === last) break;
+    cursor = next;
   }
+
   return { days: [...barsByDay.keys()].sort(), barsByDay };
 }
 
