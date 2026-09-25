@@ -50,18 +50,38 @@ try {
   const started = Date.now();
   let ok = 0, failed = 0, rows = 0;
 
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let consecutive = 0;
+
   for (const [i, code] of todo.entries()) {
-    try {
-      const list = await fetchFlows(code, fromDay, toDay);
-      await saveFlows(list);
-      await markFlow(code, fromDay, toDay, list.length, "done");
-      ok++;
-      rows += list.length;
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      await markFlow(code, fromDay, toDay, 0, "failed", msg);
-      failed++;
-      if (failed <= 5) console.error(`  ${code} 실패: ${msg}`);
+    // 네트워크가 끊기는 경우가 있어 종목 단위로도 재시도합니다.
+    let saved = false;
+    for (let attempt = 0; attempt < 3 && !saved; attempt++) {
+      try {
+        const list = await fetchFlows(code, fromDay, toDay);
+        await saveFlows(list);
+        await markFlow(code, fromDay, toDay, list.length, "done");
+        ok++;
+        rows += list.length;
+        saved = true;
+        consecutive = 0;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        const transient = /ECONNRESET|ETIMEDOUT|socket|fetch failed|EAI_AGAIN/i.test(msg);
+        if (transient && attempt < 2) {
+          await sleep(3000 * (attempt + 1));
+          continue;
+        }
+        await markFlow(code, fromDay, toDay, 0, "failed", msg);
+        failed++;
+        consecutive++;
+        if (failed <= 5) console.error(`  ${code} 실패: ${msg}`);
+      }
+    }
+    // 연속으로 계속 실패하면 뭔가 근본적으로 잘못된 것이라 멈춥니다.
+    if (consecutive >= 10) {
+      console.error(`\n연속 ${consecutive}건 실패. 중단합니다. 원인을 확인하고 다시 실행하세요.`);
+      break;
     }
 
     const n = i + 1;

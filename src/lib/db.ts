@@ -22,11 +22,20 @@ export function db(): postgres.Sql {
  * 커넥션을 닫습니다. 일회성 스크립트 끝에서 호출하세요.
  * 호출하지 않으면 커넥션이 살아 있어 프로세스가 종료되지 않습니다.
  * 서버리스 핸들러에서는 호출하지 마세요. 다음 요청이 재사용합니다.
+ *
+ * 타임아웃을 두는 이유: 네트워크가 끊긴 뒤(ECONNRESET) 커넥션이 망가지면
+ * sql.end() 가 영원히 기다립니다. 그러면 top-level await 가 안 풀려
+ * Node 가 exit 13 으로 죽습니다. 긴 배치에서 실제로 겪었습니다.
  */
-export async function closeDb(): Promise<void> {
+export async function closeDb(timeoutSec = 5): Promise<void> {
   if (!sql) return;
-  await sql.end();
+  const s = sql;
   sql = undefined;
+  try {
+    await s.end({ timeout: timeoutSec });
+  } catch (e) {
+    console.error("DB 커넥션 종료 실패(무시하고 진행):", e instanceof Error ? e.message : e);
+  }
 }
 
 /** 실행 로그. 로그 기록 실패가 본 작업을 죽이지 않도록 삼킵니다. */
