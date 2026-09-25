@@ -19,6 +19,8 @@
 | `docs/DECISIONS.md` | 미결정 항목 9개의 v0 값과 근거 (D1~D9) | 백테스트로 값이 바뀔 때 |
 | `docs/SETUP_API_KEYS.md` | API 키 발급 절차 | 발급 절차가 바뀔 때 |
 | `docs/reference/kis-api-map.md` | 로드맵 단계별로 어떤 KIS API를 쓰는지 | 새 API를 쓰게 될 때 |
+| `docs/BACKTEST_RESULT.md` | 2단계 백테스트 결과 | 새 검증을 할 때 |
+| `docs/RESEARCH_NOTES.md` | 종가매매 주장을 데이터로 시험한 기록 | 새 가설을 시험할 때 |
 | `docs/reference/kis-autotrader.md` | 구코드에서 가져올 패턴 발췌 | 옮기고 나면 불필요 |
 | `docs/troubleshooting/` | 막혔다 푼 이야기 (포트폴리오 글감) | 해결 즉시 |
 | `DEVLOG.md` | 개발 일지 | **커밋마다** |
