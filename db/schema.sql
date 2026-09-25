@@ -283,6 +283,36 @@ create table if not exists flow_progress (
   updated_at timestamptz not null default now()
 );
 
+-- ── 분봉 (D2 청산 규칙 검증용) ──────────────────────────────────────────
+
+-- 청산일 장 초반 분봉. D2 의 "갭 +a% 익절 / -b% 손절 / 아니면 시간 청산" 은
+-- 일봉으로 검증할 수 없습니다. 일봉에는 시가가 하나뿐이라 세 경우가 전부
+-- "시가에 판다"로 붕괴하기 때문입니다. 파는 시점을 구분하려면 분봉이 필요합니다.
+--
+-- 전 종목이 아니라 실제 매수 후보가 된 (종목, 청산일) 조합만 모읍니다.
+create table if not exists minute_bars (
+  code       text not null,
+  trade_day  date not null,
+  hhmm       text not null,     -- HHMM (예: 0905)
+  open       int not null,
+  high       int not null,
+  low        int not null,
+  close      int not null,
+  volume     bigint not null,
+  primary key (code, trade_day, hhmm)
+);
+create index if not exists minute_bars_day_idx on minute_bars (trade_day, code);
+
+create table if not exists minute_progress (
+  code       text not null,
+  trade_day  date not null,
+  rows       int not null default 0,
+  status     text not null,
+  error      text,
+  updated_at timestamptz not null default now(),
+  primary key (code, trade_day)
+);
+
 -- ── 마이그레이션 ────────────────────────────────────────────────────────
 --
 -- 주의: 위의 create table if not exists 는 테이블이 이미 있으면 통째로 건너뜁니다.
