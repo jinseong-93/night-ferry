@@ -4,10 +4,17 @@
 // 급등 같은 것들입니다. 백테스트에서 호재 공시가 하루 0.59건뿐이었던 이유이고,
 // 뉴스가 필요한 이유입니다.
 //
+// ★ NAVER API HUB(네이버클라우드)를 씁니다. developers.naver.com 은
+//   2026-07-31 부터 검색 API 신규 신청을 받지 않습니다. 기존 개발자센터 키는
+//   2027-06-30 에 막히므로 새로 만들 수 없고, 이관된 쪽만 남았습니다.
+//   구 엔드포인트(openapi.naver.com)로 부르면 401 "Scope Status Invalid" 입니다.
+//   응답 구조는 같고 주소와 인증 헤더만 다릅니다.
+//   https://api.ncloud-docs.com/docs/naver-api-hub-search-news
+//
 // ⚠️ 여기서 가져온 문자열은 전부 **신뢰할 수 없는 외부 입력**입니다.
 //    LLM 프롬프트에 들어가므로 프롬프트 인젝션을 전제해야 합니다.
 //    판단은 LLM 이 아니라 trading 모듈의 규칙이 합니다(CLAUDE.md 안전 규칙 1).
-const API = "https://openapi.naver.com/v1/search/news.json";
+const API = "https://naverapihub.apigw.ntruss.com/search/v1/news";
 
 export type NewsItem = {
   title: string;
@@ -81,9 +88,13 @@ export async function fetchNews(
   url.searchParams.set("query", name);
   url.searchParams.set("display", String(opts.display ?? 30));
   url.searchParams.set("sort", "date");
+  url.searchParams.set("format", "json");
 
   const res = await fetch(url, {
-    headers: { "X-Naver-Client-Id": id, "X-Naver-Client-Secret": secret },
+    headers: {
+      "X-NCP-APIGW-API-KEY-ID": id,
+      "X-NCP-APIGW-API-KEY": secret,
+    },
     cache: "no-store",
   });
   if (!res.ok) throw new NaverError(res.status, await res.text());

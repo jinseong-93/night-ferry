@@ -163,32 +163,45 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 ---
 
-## 5. 네이버 검색 API — 10분
+## 5. 네이버 검색 API (NAVER API HUB) — 15분
 
 4단계 briefing 의 뉴스 수집용입니다. 공시로 안 잡히는 상승 이유(정책·테마·해외)를
 찾는 데 씁니다.
 
+> ⚠️ **developers.naver.com 이 아닙니다.** 2026-07-31 부터 개발자센터에서
+> 검색 API 신규 신청을 받지 않습니다. 애플리케이션 등록 화면의 "사용 API"
+> 목록에 **검색이 아예 없습니다.** 네이버클라우드의 NAVER API HUB 로
+> 이관됐습니다. 기존 개발자센터 키도 2027-06-30 에 막힙니다.
+>
+> 구 엔드포인트로 부르면 `401 / errorCode 024 / Scope Status Invalid` 가 옵니다.
+
 ### 순서
 
-1. [developers.naver.com](https://developers.naver.com) 에 네이버 계정으로 로그인
-2. **Application → 애플리케이션 등록**
-3. 애플리케이션 이름은 아무거나 (예: `night-ferry`)
-4. **사용 API 에서 "검색" 을 선택합니다.** 이게 빠지면 호출이 403 으로 막힙니다
-5. 비로그인 오픈 API 서비스 환경 → **WEB 설정** → 서비스 URL 에 배포 주소를 넣습니다
-   (뉴스 검색은 서버에서 부르므로 이 값이 호출을 막지는 않지만 등록은 필요합니다)
-6. 등록하면 **Client ID** 와 **Client Secret** 이 나옵니다
+1. [ncloud.com](https://www.ncloud.com) 가입 (네이버 계정과 별개입니다. 본인인증·결제수단 등록 필요)
+2. 콘솔 → **Services → Application Service → NAVER API HUB**
+3. **이용 신청** 후 **검색(Search)** API 를 활성화합니다
+4. 콘솔 우측 상단 계정 → **인증키 관리** 에서 **Client ID / Client Secret** 발급
 
-### 한도
+### 요금
 
-하루 25,000건입니다. 후보가 하루 1~2건이라 종목당 1회씩만 부르면 한도의 0.01% 입니다.
-**아끼지 않아도 됩니다.**
+**현재 한시적 무료**입니다 (유료 전환 시 사전 공지). 월 775,000건, 일 25,000건 한도입니다.
+후보가 하루 1~2건이라 종목당 1회씩만 부르면 한도의 0.01% 입니다.
 
 ### 넣을 값
 
 ```
-NAVER_CLIENT_ID=...
-NAVER_CLIENT_SECRET=...
+NAVER_CLIENT_ID=
+NAVER_CLIENT_SECRET=
 ```
+
+호출 규격은 개발자센터 때와 다릅니다. 코드(`src/modules/briefing/naver.ts`)는 이미 이관본 기준입니다.
+
+| | 개발자센터 (폐지) | NAVER API HUB |
+|---|---|---|
+| 주소 | `openapi.naver.com/v1/search/news.json` | `naverapihub.apigw.ntruss.com/search/v1/news` |
+| 헤더 | `X-Naver-Client-Id` / `X-Naver-Client-Secret` | `X-NCP-APIGW-API-KEY-ID` / `X-NCP-APIGW-API-KEY` |
+
+응답 구조는 같습니다.
 
 ---
 
