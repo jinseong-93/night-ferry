@@ -46,7 +46,7 @@
 - 5단계 — notifier 완료. 텔레그램 발송·승인 버튼·명령. 실제 발송 확인됨
 - 6단계 (부분) — trading 엔진 완료(매수·청산 사이클, 안전장치). **실서버 주문 미검증**
 - 1단계 — 거래일 판정 + 경제 이벤트 완료. 서머타임 변환, `affected_krx_day`, D4 판정(동시만기 포함), 2026년 시드 10건, 추적 기업 25개. **DART 실적 배치와 미국 실적 배치는 API 키가 없어 미착수**
-- 6단계 (배포) — API 라우트 5개 + Vercel 배포 완료. 웹훅 등록됨, cron 엔드포인트 인증·휴장일 게이트 검증됨. **스케줄러(cron-job.org) 등록이 남았습니다**
+- 6단계 (배포) — API 라우트 5개 + Vercel 배포 + cron-job.org 스케줄러 3건 등록 완료. 웹훅·인증·휴장일 게이트 전부 실제 호출로 검증됨. **거래일 경로는 미검증 — 첫 거래일에 `DRY_RUN=true` 로 확인해야 합니다**
 
 4단계 briefing(뉴스 + LLM)과 7단계 공개 웹이 아직 없습니다. `ANTHROPIC_API_KEY` 와 `NAVER_*` 는 4단계용이라 Vercel 에 넣지 않았습니다.
 
@@ -57,7 +57,7 @@
 | 프로덕션 도메인 | `https://night-ferry-alpha.vercel.app` |
 | 상태 확인 | `curl .../api/health` — `configured` 전부 true, `locks` 로 잠금 확인 |
 | 텔레그램 웹훅 | 등록 완료 (`npm run webhook:info` 로 확인) |
-| 스케줄러 | **미등록** — cron-job.org 에 3건 (`docs/DEPLOY.md` 6장) |
+| 스케줄러 | cron-job.org 3건 등록 완료. 평일 08:40 매도 / 15:32 스크리닝 / 15:50 매수 |
 
 배포별 URL 과 브랜치 URL 은 Deployment Protection 으로 막혀 있습니다. 외부에서 부르는 것은 전부 프로덕션 도메인을 씁니다.
 
