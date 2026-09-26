@@ -410,3 +410,13 @@ MAX_ORDERS_PER_DAY=6      # 매수 3 + 매도 3
 **KIS API는 특히 그렇습니다.** 블로그 자료 상당수가 구버전이고 (주문 `tr_id`가 TTTC0802U에서 TTTC0012U로 바뀐 것이 예), 에러 코드가 HTTP 200 본문 안에 담겨 옵니다. 공식 문서와 실제 응답 본문을 확인하세요. 해결한 내용은 `docs/troubleshooting/`에 남기세요.
 
 이것은 "테스트 실행" 다음으로 LLM이 가장 자주 건너뛰는 단계입니다. 에러 키워드로 추측한 뒤 가장 최근 패턴의 수정을 적용합니다. 이렇게 한 줄짜리 버그가 세 개 파일짜리 리팩토링이 됩니다.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

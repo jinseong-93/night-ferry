@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#0c0c0e"/>
+  <!-- 밤바다 위의 배. 달은 상승색(빨강)을 쓰지 않습니다 — 성과를 암시하지 않기 위해서입니다. -->
+  <circle cx="44" cy="20" r="7" fill="#f4f4f5"/>
+  <path d="M12 42h40l-6 10H18z" fill="#60a5fa"/>
+  <path d="M32 14v26" stroke="#f4f4f5" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M32 18l12 16H32z" fill="#f4f4f5" opacity=".85"/>
+</svg>

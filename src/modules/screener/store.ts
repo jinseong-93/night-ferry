@@ -33,7 +33,9 @@ export async function saveCandidates(
       // 나중에 "그때는 수급 조건 없이 돌았다"를 알 수 있어야 합니다.
       skipped: r.skipped,
     }),
-    stage: r.passed ? "screened" : "screened",
+    // 이 함수는 1차 스크리닝 결과만 압니다. 최종 선정은 selections 에 남습니다.
+    // 통과 여부는 excluded_by 가 null 인지로 봅니다.
+    stage: "screened",
     excluded_by: r.passed ? null : r.reasons.join(" / "),
   }));
 
