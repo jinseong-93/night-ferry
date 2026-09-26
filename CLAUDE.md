@@ -18,6 +18,7 @@
 | `docs/PROJECT_SUMMARY.md` | 요약 + 인프라 제안 + 결정 현황 | 결정이 추가될 때 |
 | `docs/DECISIONS.md` | 미결정 항목 9개의 v0 값과 근거 (D1~D9) | 백테스트로 값이 바뀔 때 |
 | `docs/SETUP_API_KEYS.md` | API 키 발급 절차 | 발급 절차가 바뀔 때 |
+| `docs/DEPLOY.md` | 배포·웹훅·스케줄러 설정과 실전 전환 절차 | 배포 방식이 바뀔 때 |
 | `docs/reference/kis-api-map.md` | 로드맵 단계별로 어떤 KIS API를 쓰는지 | 새 API를 쓰게 될 때 |
 | `docs/BACKTEST_RESULT.md` | 2단계 백테스트 결과 | 새 검증을 할 때 |
 | `docs/RESEARCH_NOTES.md` | 종가매매 주장을 데이터로 시험한 기록 | 새 가설을 시험할 때 |

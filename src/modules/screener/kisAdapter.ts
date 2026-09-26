@@ -43,7 +43,9 @@ type RankRow = {
 type RankResponse = { rt_cd: string; msg1?: string; output?: RankRow[] };
 
 type PriceOutput = {
+  stck_oprc?: string; // 시가
   stck_hgpr?: string; // 고가
+  stck_lwpr?: string; // 저가
   stck_prpr?: string; // 현재가
   stck_sdpr?: string; // 기준가(전일 종가)
   hts_avls?: string; // 시가총액(억)
@@ -108,10 +110,24 @@ export async function fetchTradeValueRank(): Promise<RankedStock[]> {
     }));
 }
 
-/** 한 종목의 고가와 시가총액을 받습니다. */
-export async function fetchHighAndCap(
-  code: string,
-): Promise<{ high: number; prevClose: number; marketCap: number | null }> {
+export type DayQuote = {
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  prevClose: number;
+  /** 억원. 0 이면 못 받은 것으로 보고 null 로 둡니다. */
+  marketCap: number | null;
+};
+
+/**
+ * 한 종목의 당일 시·고·저·종가와 시가총액.
+ *
+ * volume-rank 응답에 시가·고가·저가가 없어서 따로 부릅니다.
+ * 이 셋이 없으면 "양봉 약함" · "종가 상단 아님" · "변동폭" 세 규칙이
+ * 전부 건너뛰어 2차 선별이 사실상 사라집니다. 생략하면 안 됩니다.
+ */
+export async function fetchDayQuote(code: string): Promise<DayQuote> {
   const res = await kisRequest<PriceResponse>({
     method: "GET",
     path: PRICE_PATH,
@@ -121,7 +137,10 @@ export async function fetchHighAndCap(
   const o = res.body.output ?? {};
   const cap = num(o.hts_avls);
   return {
+    open: num(o.stck_oprc),
     high: num(o.stck_hgpr),
+    low: num(o.stck_lwpr),
+    close: num(o.stck_prpr),
     prevClose: num(o.stck_sdpr),
     marketCap: cap > 0 ? cap : null,
   };

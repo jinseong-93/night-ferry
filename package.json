@@ -21,7 +21,11 @@
     "flows:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/collect-flows.mjs",
     "flows:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/analyze-flows.mjs",
     "minutes:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/collect-minutes.mjs",
-    "exit:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/analyze-exit.mjs"
+    "exit:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/analyze-exit.mjs",
+    "webhook:set": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/set-webhook.mjs set",
+    "webhook:info": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/set-webhook.mjs",
+    "webhook:delete": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/set-webhook.mjs delete",
+    "secrets": "gitleaks git --no-banner && gitleaks dir . --no-banner"
   },
   "dependencies": {
     "next": "^16.3.6",
