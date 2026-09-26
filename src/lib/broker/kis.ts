@@ -37,7 +37,7 @@ export const ORD_DVSN = {
   최유리지정가: "03",
   장전시간외: "05",
   /** 미확인 — KIS_ORD_DVSN_CLOSE 로 덮어쓸 수 있습니다 */
-  시간외종가: process.env.KIS_ORD_DVSN_CLOSE ?? "06",
+  시간외종가: process.env["KIS_ORD_DVSN_CLOSE"] ?? "06",
 } as const;
 
 type OrderResponse = {

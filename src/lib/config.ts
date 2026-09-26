@@ -2,14 +2,25 @@
 
 export type KisMode = "paper" | "real";
 
+/**
+ * 환경변수는 반드시 이 함수로 읽습니다. `process.env.FOO` 로 쓰지 마세요.
+ *
+ * Next.js 는 빌드할 때 `process.env.FOO` 를 그 시점의 값으로 치환합니다.
+ * 잠금 값이 번들에 박히면 나중에 Vercel 에서 DRY_RUN 을 true 로 되돌려도
+ * 빌드 캐시가 재사용되는 한 계속 false 로 동작합니다. 멈추려고 껐는데
+ * 주문이 계속 나가는 상황이라, 안전 규칙 5 와 정면으로 어긋납니다.
+ * 대괄호 접근은 치환 대상이 아니라 요청 시점에 실제 값을 읽습니다.
+ */
+const env = (name: string): string | undefined => process.env[name];
+
 function required(name: string): string {
-  const v = process.env[name];
+  const v = env(name);
   if (!v) throw new Error(`환경변수 ${name} 가 설정되지 않았습니다.`);
   return v;
 }
 
 function num(name: string, fallback: number): number {
-  const v = process.env[name];
+  const v = env(name);
   if (v === undefined || v === "") return fallback;
   const n = Number(v);
   if (!Number.isFinite(n)) throw new Error(`환경변수 ${name} 는 숫자여야 합니다: ${v}`);
@@ -17,13 +28,13 @@ function num(name: string, fallback: number): number {
 }
 
 export function getConfig() {
-  const mode = (process.env.KIS_MODE ?? "paper") as KisMode;
+  const mode = (env("KIS_MODE") ?? "paper") as KisMode;
   if (mode !== "paper" && mode !== "real") {
     throw new Error(`KIS_MODE 는 paper 또는 real 이어야 합니다: ${mode}`);
   }
   // 명시적으로 "false" 일 때만 꺼집니다. 오타나 미설정은 켜진 것으로 봅니다.
-  const dryRun = process.env.DRY_RUN !== "false";
-  const realTradingUnlocked = process.env.ALLOW_REAL_TRADING === "yes";
+  const dryRun = env("DRY_RUN") !== "false";
+  const realTradingUnlocked = env("ALLOW_REAL_TRADING") === "yes";
 
   return {
     mode,
@@ -32,7 +43,7 @@ export function getConfig() {
     appKey: required("KIS_APP_KEY"),
     appSecret: required("KIS_APP_SECRET"),
     accountNo: required("KIS_ACCOUNT_NO"),
-    accountProduct: process.env.KIS_ACCOUNT_PRODUCT ?? "01",
+    accountProduct: env("KIS_ACCOUNT_PRODUCT") ?? "01",
     maxOrderKrw: num("MAX_ORDER_KRW", 330_000),
     maxOrdersPerDay: num("MAX_ORDERS_PER_DAY", 6),
   };

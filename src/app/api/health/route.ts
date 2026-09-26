@@ -3,6 +3,16 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * 반드시 대괄호로 읽습니다.
+ *
+ * Next.js 는 빌드할 때 `process.env.FOO` 를 그 시점의 값으로 치환합니다.
+ * 환경변수가 없는 상태에서 빌드된 번들이 캐시로 재사용되면 undefined 가
+ * 박힌 채 남아, 나중에 변수를 넣어도 계속 없는 것으로 보입니다.
+ * 대괄호 접근은 치환 대상이 아니라 요청 시점에 실제 값을 읽습니다.
+ */
+const has = (key: string): boolean => Boolean(process.env[key]);
+
 export function GET() {
   return NextResponse.json({
     ok: true,
@@ -10,10 +20,16 @@ export function GET() {
     time: new Date().toISOString(),
     // 설정이 들어갔는지만 봅니다. 값은 절대 내보내지 않습니다.
     configured: {
-      db: Boolean(process.env.DATABASE_URL),
-      kis: Boolean(process.env.KIS_APP_KEY && process.env.KIS_APP_SECRET),
-      telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
-      cron: Boolean(process.env.CRON_SECRET),
+      db: has("DATABASE_URL"),
+      kis: has("KIS_APP_KEY") && has("KIS_APP_SECRET"),
+      telegram: has("TELEGRAM_BOT_TOKEN") && has("TELEGRAM_CHAT_ID"),
+      cron: has("CRON_SECRET"),
+    },
+    // 잠금 상태도 눈으로 확인합니다. 값 자체가 비밀이 아닙니다.
+    locks: {
+      mode: process.env["KIS_MODE"] ?? "(미설정)",
+      dryRun: process.env["DRY_RUN"] ?? "(미설정)",
+      allowRealTrading: process.env["ALLOW_REAL_TRADING"] ?? "(미설정)",
     },
   });
 }

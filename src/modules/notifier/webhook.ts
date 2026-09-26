@@ -30,7 +30,7 @@ const ignored = (why: string): HandleResult => ({ handled: false, why });
 
 /** 시크릿 토큰 검증. 텔레그램이 X-Telegram-Bot-Api-Secret-Token 헤더로 보냅니다. */
 export function verifySecret(headerValue: string | null): boolean {
-  const expected = process.env.TELEGRAM_WEBHOOK_SECRET;
+  const expected = process.env["TELEGRAM_WEBHOOK_SECRET"];
   // 시크릿을 설정 안 했으면 통과시키지 않습니다. 열어두는 것보다 막는 쪽입니다.
   if (!expected) return false;
   return headerValue === expected;

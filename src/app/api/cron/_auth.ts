@@ -5,7 +5,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 export function requireCronSecret(req: NextRequest): NextResponse | null {
-  const secret = process.env.CRON_SECRET;
+  const secret = process.env["CRON_SECRET"];
   // 설정이 없으면 통과시키지 않습니다. 열어두는 것보다 막는 쪽입니다.
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });

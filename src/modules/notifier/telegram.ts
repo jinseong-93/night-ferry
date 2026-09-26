@@ -13,14 +13,14 @@ export class TelegramError extends Error {
 }
 
 function token(): string {
-  const t = process.env.TELEGRAM_BOT_TOKEN;
+  const t = process.env["TELEGRAM_BOT_TOKEN"];
   if (!t) throw new Error("TELEGRAM_BOT_TOKEN 환경변수가 설정되지 않았습니다.");
   return t;
 }
 
 /** 본인 chat_id. 이 값과 다른 요청은 전부 무시합니다. */
 export function ownerChatId(): string {
-  const c = process.env.TELEGRAM_CHAT_ID;
+  const c = process.env["TELEGRAM_CHAT_ID"];
   if (!c) throw new Error("TELEGRAM_CHAT_ID 환경변수가 설정되지 않았습니다.");
   return c;
 }

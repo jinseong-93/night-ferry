@@ -54,7 +54,7 @@ export class DartError extends Error {
 
 /** 하루치 공시를 전부 받습니다. 페이지를 끝까지 따라갑니다. */
 export async function fetchDisclosures(day: string): Promise<Disclosure[]> {
-  const key = process.env.DART_API_KEY;
+  const key = process.env["DART_API_KEY"];
   if (!key) throw new Error("DART_API_KEY 환경변수가 설정되지 않았습니다.");
 
   const compact = day.replaceAll("-", "");
