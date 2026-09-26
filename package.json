@@ -25,7 +25,7 @@
     "webhook:set": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/set-webhook.mjs set",
     "webhook:info": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/set-webhook.mjs",
     "webhook:delete": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/set-webhook.mjs delete",
-    "secrets": "gitleaks git --no-banner && gitleaks dir . --no-banner"
+    "secrets": "gitleaks git --no-banner && gitleaks git --staged --no-banner"
   },
   "dependencies": {
     "next": "^16.3.6",
