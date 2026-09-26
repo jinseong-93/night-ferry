@@ -10,6 +10,12 @@
 > - 트레이드오프:
 > ```
 
+## 2026-09-26 — 푸시 배포가 전부 Blocked 되던 문제
+
+- 무엇을: `git config user.email` 을 GitHub noreply 주소로 설정했습니다. `.gitignore` 의 환경변수 규칙을 `.env*` + `!.env.example` 로 정리했습니다.
+- 왜: Vercel 에 푸시해도 배포가 `Blocked` 로 떨어졌습니다. 이유는 `vercel inspect` 에 있었습니다 — "The deployment was blocked because Vercel couldn't find a Git account for the commit author." 이 맥에 `user.email` 이 전역·지역 모두 설정돼 있지 않아 커밋 작성자가 `jinseong@gimjinseong-ui-MacBookAir.local` 이라는 호스트명 기반 자동값으로 찍히고 있었고, Vercel 이 그걸 GitHub 계정에 매칭하지 못했습니다.
+- 트레이드오프: 실제 이메일 대신 `<id>+<username>@users.noreply.github.com` 을 씁니다. 저장소를 공개할 예정이라 커밋 로그에 이메일을 박고 싶지 않고, noreply 주소는 GitHub 계정과 항상 연결돼 있어 매칭이 깨지지 않습니다. 이 저장소에만 설정했습니다 — 전역으로 바꾸면 이 맥의 다른 프로젝트 커밋 작성자도 함께 바뀝니다. 기존 36커밋의 작성자는 고치지 않았습니다. Vercel 이 보는 것은 푸시된 HEAD 커밋의 작성자뿐이라 앞으로만 맞으면 되고, 전부 다시 쓰면 SHA 가 전부 바뀝니다.
+
 ## 2026-09-26 — 환경변수를 요청 시점에 읽도록 전환
 
 - 무엇을: 런타임 경로의 `process.env.FOO` 8곳을 전부 대괄호 접근으로 바꿨습니다. `config.ts` 는 `env()` 헬퍼를 두고 주석으로 이유를 박아 두었습니다.

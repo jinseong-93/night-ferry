@@ -9,9 +9,9 @@ out/
 build/
 
 # 환경변수 — 절대 커밋하지 않습니다
-.env
-.env.local
-.env.*.local
+# vercel link 가 VERCEL_OIDC_TOKEN 을 .env.local 에 씁니다.
+.env*
+!.env.example
 
 # 기타
 .DS_Store
