@@ -24,6 +24,10 @@ export function GET() {
       kis: has("KIS_APP_KEY") && has("KIS_APP_SECRET"),
       telegram: has("TELEGRAM_BOT_TOKEN") && has("TELEGRAM_CHAT_ID"),
       cron: has("CRON_SECRET"),
+      // 아래 셋은 4단계 briefing 과 실적 배치용입니다. 없어도 매매는 돕니다.
+      dart: has("DART_API_KEY"),
+      naver: has("NAVER_CLIENT_ID") && has("NAVER_CLIENT_SECRET"),
+      anthropic: has("ANTHROPIC_API_KEY"),
     },
     // 잠금 상태도 눈으로 확인합니다. 값 자체가 비밀이 아닙니다.
     locks: {

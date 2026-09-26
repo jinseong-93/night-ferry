@@ -109,9 +109,13 @@ curl https://<배포주소>/api/health
 
 ```json
 {"ok":true,"service":"night-ferry",
- "configured":{"db":true,"kis":true,"telegram":true,"cron":true},
+ "configured":{"db":true,"kis":true,"telegram":true,"cron":true,
+               "dart":true,"naver":true,"anthropic":true},
  "locks":{"mode":"real","dryRun":"true","allowRealTrading":"no"}}
 ```
+
+`dart` · `naver` · `anthropic` 은 4단계 briefing 과 실적 배치용입니다.
+없어도 매매는 돌지만 사유 분석과 실적 일정이 빠집니다.
 
 `configured` 가 전부 `true`, `locks` 가 위와 같아야 합니다. `false` 나 빈
 문자열이 있으면 환경변수를 넣고 **재배포**하세요 — Vercel 은 환경변수를 바꿔도
