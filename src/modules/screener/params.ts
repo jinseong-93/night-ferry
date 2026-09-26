@@ -3,7 +3,7 @@
 // 실제 운영 값은 DB(strategy_params)에 둡니다. 저장소가 공개되고,
 // 백테스트로 자주 바뀌는 값이기 때문입니다. 아래는 docs/DECISIONS.md D1 의
 // v0 값이며 코드에는 틀만 남깁니다.
-import { db } from "@/lib/db";
+import { asJson, db } from "@/lib/db";
 
 export type ScreenParams = {
   /** 거래대금 순위 상한. 이 순위 안에 들어야 합니다. */
@@ -47,7 +47,7 @@ export async function loadParams(): Promise<ScreenParams> {
   const rows = await sql<{ value: Partial<ScreenParams> }[]>`
     select value from strategy_params where key = ${KEY}
   `;
-  return { ...DEFAULT_PARAMS, ...rows[0]?.value };
+  return { ...DEFAULT_PARAMS, ...asJson<Partial<ScreenParams>>(rows[0]?.value) };
 }
 
 export async function saveParams(p: Partial<ScreenParams>, note?: string): Promise<void> {
@@ -55,7 +55,7 @@ export async function saveParams(p: Partial<ScreenParams>, note?: string): Promi
   const merged = { ...DEFAULT_PARAMS, ...p };
   await sql`
     insert into strategy_params (key, value, note)
-    values (${KEY}, ${JSON.stringify(merged)}::jsonb, ${note ?? null})
+    values (${KEY}, ${sql.json(merged)}, ${note ?? null})
     on conflict (key) do update
       set value = excluded.value, note = excluded.note, updated_at = now()
   `;

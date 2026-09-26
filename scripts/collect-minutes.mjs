@@ -2,7 +2,7 @@
 //
 // 실제 매수 후보가 된 (종목, 청산일) 조합만 받습니다. 전 종목이 아니라
 // 643건 남짓이라 몇 분이면 끝납니다.
-import { closeDb, db } from "../src/lib/db.ts";
+import { asJson, closeDb, db } from "../src/lib/db.ts";
 import { settle } from "../src/modules/backtest/cost.ts";
 import { MINUTE_HISTORY_FROM, doneMinutes, fetchMinuteBars, markMinute, saveMinuteBars } from "../src/modules/backtest/minuteBars.ts";
 import { loadBars, loadStockMeta } from "../src/modules/backtest/store.ts";
@@ -19,8 +19,9 @@ try {
   const cached = await sql`select value from strategy_params where key = ${CACHE}`;
   let targets;
 
-  if (cached[0]?.value?.list) {
-    targets = cached[0].value.list;
+  const cachedVal = asJson(cached[0]?.value);
+  if (cachedVal?.list) {
+    targets = cachedVal.list;
     console.log(`대상 캐시 사용 (${targets.length}건)`);
   } else {
     console.log("대상 계산 중...");
@@ -71,7 +72,7 @@ try {
     targets = list;
     await sql`
       insert into strategy_params (key, value, note)
-      values (${CACHE}, ${JSON.stringify({list})}::jsonb, 'D2 검증용 분봉 수집 대상')
+      values (${CACHE}, ${sql.json({list})}, 'D2 검증용 분봉 수집 대상')
       on conflict (key) do update set value=excluded.value, updated_at=now()
     `;
     console.log(`대상 계산·저장 완료 (${targets.length}건)`);

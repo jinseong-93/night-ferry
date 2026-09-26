@@ -3,7 +3,7 @@
 // D1 후보가 된 적 있는 종목만 받습니다. 기준값을 나중에 바꿔 스윕할
 // 여유를 두려고 조건을 완화한 기준으로 대상을 뽑습니다.
 // API 가 30일씩만 주므로 종목당 17회입니다. 전 종목이면 6시간이 넘습니다.
-import { closeDb, db } from "../src/lib/db.ts";
+import { asJson, closeDb, db } from "../src/lib/db.ts";
 import { getRateLimitHits } from "../src/lib/kis/client.ts";
 import { loadBars, loadStockMeta } from "../src/modules/backtest/store.ts";
 import { prevDayMap, toScreenInputs } from "../src/modules/screener/backtestAdapter.ts";
@@ -29,8 +29,9 @@ try {
 
   let fromDay, toDay, targets;
 
-  if (cached[0]?.value?.codes) {
-    const v = cached[0].value;
+  const cachedVal = asJson(cached[0]?.value);
+  if (cachedVal?.codes) {
+    const v = cachedVal;
     fromDay = v.fromDay;
     toDay = v.toDay;
     targets = new Set(v.codes);
@@ -64,7 +65,7 @@ try {
 
     await sql`
       insert into strategy_params (key, value, note)
-      values (${CACHE_KEY}, ${JSON.stringify({ fromDay, toDay, codes: [...targets] })}::jsonb,
+      values (${CACHE_KEY}, ${sql.json({ fromDay, toDay, codes: [...targets] })},
               '수급 수집 대상. 완화 기준으로 D1 을 한 번이라도 통과한 종목')
       on conflict (key) do update set value = excluded.value, updated_at = now()
     `;

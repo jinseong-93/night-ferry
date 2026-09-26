@@ -2,7 +2,7 @@
 //
 // 일봉으로는 "갭 +a% 익절 / -b% 손절 / 아니면 시간 청산" 세 경우가 전부
 // "시가에 판다"로 붕괴합니다. 분봉이 있어야 시점을 구분할 수 있습니다.
-import { closeDb, db } from "../src/lib/db.ts";
+import { asJson, closeDb, db } from "../src/lib/db.ts";
 import { DEFAULT_COST, settle } from "../src/modules/backtest/cost.ts";
 import { loadMinuteBars } from "../src/modules/backtest/minuteBars.ts";
 
@@ -11,7 +11,7 @@ const p3 = (v) => `${(v * 100).toFixed(3)}%`;
 try {
   const sql = db();
   const cached = await sql`select value from strategy_params where key = 'minute_targets'`;
-  const targets = cached[0]?.value?.list ?? [];
+  const targets = asJson(cached[0]?.value)?.list ?? [];
   const mins = await loadMinuteBars();
 
   // 각 거래에 대해 여러 청산 시점의 가격을 구합니다.

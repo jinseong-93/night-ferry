@@ -47,3 +47,19 @@ export async function writeLog(trigger: string, status: string, message: string)
     console.error("로그 기록 실패", e);
   }
 }
+
+/**
+ * jsonb 컬럼 값을 객체로 풉니다.
+ *
+ * postgres.js 는 jsonb 를 보통 객체로 돌려주는데, 넣을 때
+ * `${JSON.stringify(x)}::jsonb` 로 쓰면 문자열이 통째로 저장되어
+ * 읽을 때도 문자열로 옵니다. 넣는 쪽을 고쳐도 이미 저장된 값이 있으므로
+ * 읽는 쪽에서 양쪽을 모두 받습니다.
+ */
+export function asJson<T>(v: unknown): T | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "string") {
+    try { return JSON.parse(v) as T; } catch { return null; }
+  }
+  return v as T;
+}
