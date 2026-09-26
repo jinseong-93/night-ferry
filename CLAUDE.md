@@ -38,7 +38,7 @@
 
 ### 현재 상태
 
-진행 순서는 `docs/PROJECT_BRIEF.md` 10장 로드맵을 따릅니다. **0단계 완료. 1단계 `calendar`는 거래일 판정까지 완료, 경제 이벤트가 남았습니다.**
+진행 순서는 `docs/PROJECT_BRIEF.md` 10장 로드맵을 따릅니다. **배포 완료 — `https://night-ferry-alpha.vercel.app` 에서 돌고 있습니다. `DRY_RUN=true` 로 잠겨 있습니다.**
 
 - 0단계 — lib 기반(config·db·market·kis/client·broker), DB 스키마 11개 테이블
 - 2단계 (진행 중) — 비용 모델, 종목 마스터, 일봉 수집기, 백테스트 엔진. **일봉 수집 진행 중**
@@ -46,11 +46,27 @@
 - 5단계 — notifier 완료. 텔레그램 발송·승인 버튼·명령. 실제 발송 확인됨
 - 6단계 (부분) — trading 엔진 완료(매수·청산 사이클, 안전장치). **실서버 주문 미검증**
 - 1단계 — 거래일 판정 + 경제 이벤트 완료. 서머타임 변환, `affected_krx_day`, D4 판정(동시만기 포함), 2026년 시드 10건, 추적 기업 25개. **DART 실적 배치와 미국 실적 배치는 API 키가 없어 미착수**
+- 6단계 (배포) — API 라우트 5개 + Vercel 배포 완료. 웹훅 등록됨, cron 엔드포인트 인증·휴장일 게이트 검증됨. **스케줄러(cron-job.org) 등록이 남았습니다**
 
-스크리닝·주문·텔레그램·공개 웹은 아직 없습니다. 기준값(D1·D2)과 주문코드(D5)가 미확정이기 때문입니다.
+4단계 briefing(뉴스 + LLM)과 7단계 공개 웹이 아직 없습니다. `ANTHROPIC_API_KEY` 와 `NAVER_*` 는 4단계용이라 Vercel 에 넣지 않았습니다.
+
+#### 배포 상태
+
+| 항목 | 값 |
+|---|---|
+| 프로덕션 도메인 | `https://night-ferry-alpha.vercel.app` |
+| 상태 확인 | `curl .../api/health` — `configured` 전부 true, `locks` 로 잠금 확인 |
+| 텔레그램 웹훅 | 등록 완료 (`npm run webhook:info` 로 확인) |
+| 스케줄러 | **미등록** — cron-job.org 에 3건 (`docs/DEPLOY.md` 6장) |
+
+배포별 URL 과 브랜치 URL 은 Deployment Protection 으로 막혀 있습니다. 외부에서 부르는 것은 전부 프로덕션 도메인을 씁니다.
 
 구코드는 `reference/kis-autotrader/`에 있고 `.gitignore`로 저장소에서 제외했습니다.
 **그 폴더를 직접 읽지 말고 `docs/reference/kis-autotrader.md`를 보세요.** 가져올 패턴과 고쳐야 할 점을 발췌해 두었습니다.
+
+#### 환경변수를 다룰 때
+
+**런타임 코드에서 `process.env.FOO` 로 쓰지 마세요. `process.env["FOO"]` 로 씁니다.** Next.js 가 점 표기를 빌드 시점 값으로 치환합니다. 잠금 값이 번들에 박히면 나중에 `DRY_RUN` 을 `true` 로 되돌려도 계속 `false` 로 동작합니다. 멈추려고 껐는데 주문이 나가는 방향이라 안전 규칙 5 와 어긋납니다. `config.ts` 의 `env()` 헬퍼를 쓰면 됩니다.
 
 #### 지금 막혀 있는 것
 

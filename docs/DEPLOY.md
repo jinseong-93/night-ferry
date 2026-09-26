@@ -2,6 +2,11 @@
 
 Vercel + Supabase + cron-job.org. 순서대로 따라가면 됩니다.
 
+**현재 배포 주소는 `https://night-ferry-alpha.vercel.app` 입니다.**
+웹훅과 스케줄러는 반드시 이 프로덕션 도메인을 씁니다. 배포별 URL
+(`night-ferry-<해시>-<팀>.vercel.app`)과 브랜치 URL 은 Deployment Protection
+때문에 SSO 로그인으로 리다이렉트되어 외부에서 부를 수 없습니다.
+
 > **첫 배포는 반드시 `DRY_RUN=true` 로 합니다.** 주문이 나가지 않고 DB 기록만
 > 남습니다. 거래일에 한 번 돌려 스크리닝 결과와 텔레그램 메시지를 눈으로 확인한
 > 뒤에 풀어야 합니다. `src/modules/screener/kisAdapter.ts` 는 아직 실제 응답으로
@@ -29,6 +34,22 @@ git ls-files | grep -iE '\.env($|\.)'   # 결과가 .env.example 하나뿐이어
 ```bash
 gh repo create night-ferry --private --source=. --remote=origin --push
 ```
+
+**커밋 작성자 이메일을 먼저 확인하세요.**
+
+```bash
+git config user.email    # 비어 있으면 안 됩니다
+```
+
+비어 있으면 커밋 작성자가 호스트명 기반 자동값(`이름@맥이름.local`)으로 찍히고,
+Vercel 이 GitHub 계정을 못 찾아 **푸시 배포를 전부 `Blocked` 로 막습니다.**
+대시보드에는 이유가 안 보이고 `vercel inspect <url>` 의 `reason` 에만 나옵니다.
+
+```bash
+git config user.email "<GitHub숫자id>+<username>@users.noreply.github.com"
+```
+
+저장소를 공개할 예정이므로 실제 이메일 대신 noreply 주소를 씁니다.
 
 **처음에는 private 로 만드세요.** 포트폴리오용 공개 전환은 실제로 돌려보고
 민감한 것이 남아 있지 않은지 확인한 뒤에 합니다.
@@ -61,9 +82,19 @@ Vercel → Settings → Environment Variables. `.env.local` 의 값을 그대로
 | `DART_API_KEY` | 동일 |
 | `MAX_ORDER_KRW` / `MAX_ORDERS_PER_DAY` | 동일 |
 
-Environment 는 Production / Preview / Development 전부 체크해도 되지만,
-**Preview 에는 넣지 않는 쪽을 권합니다.** PR 미리보기 배포가 실제 계좌로 주문을
-낼 여지를 없앱니다.
+Environment 는 기본값(Production and Preview) 그대로 두세요. Deployment Protection
+이 켜져 있으면 Preview 배포는 SSO 없이 접근할 수 없어, 미리보기가 외부에서
+불릴 여지가 이미 막혀 있습니다.
+
+**한 번 저장한 변수는 편집하지 말고 지웠다 다시 넣으세요.** Sensitive 로 저장된
+값은 다시 보여주지 않아, Edit 창의 빈 값 칸을 그대로 Save 하면 값이 지워집니다.
+
+값이 빈 변수(`ANTHROPIC_API_KEY` 등 아직 안 쓰는 키)가 섞여 있으면 Vercel 이
+저장을 거부합니다. 빼고 넣으세요.
+
+```bash
+sed -n '1,47p' .env.local | grep -vE '^[A-Za-z_]+=$' | pbcopy
+```
 
 `DATABASE_URL` 은 직결(5432)이 아니라 pooler(6543)여야 합니다. 서버리스는 요청마다
 새 커넥션을 만들어 직결이면 금방 고갈됩니다.
@@ -77,18 +108,24 @@ curl https://<배포주소>/api/health
 ```
 
 ```json
-{"ok":true,"service":"night-ferry","configured":{"db":true,"kis":true,"telegram":true,"cron":true}}
+{"ok":true,"service":"night-ferry",
+ "configured":{"db":true,"kis":true,"telegram":true,"cron":true},
+ "locks":{"mode":"real","dryRun":"true","allowRealTrading":"no"}}
 ```
 
-`configured` 가 전부 `true` 여야 합니다. `false` 가 있으면 환경변수를 넣고
-**재배포**하세요 — Vercel 은 환경변수를 바꿔도 기존 배포에 반영하지 않습니다.
+`configured` 가 전부 `true`, `locks` 가 위와 같아야 합니다. `false` 나 빈
+문자열이 있으면 환경변수를 넣고 **재배포**하세요 — Vercel 은 환경변수를 바꿔도
+기존 배포에 반영하지 않습니다.
+
+값이 빈 문자열(`""`)로 나오면 이름만 등록되고 값이 안 들어간 것입니다.
+Sensitive 값은 `vercel env pull` 로도 확인할 수 없으니, 지우고 다시 넣으세요.
 
 ---
 
 ## 5. 텔레그램 웹훅 등록
 
 ```bash
-npm run webhook:set https://<배포주소>
+npm run webhook:set https://night-ferry-alpha.vercel.app
 npm run webhook:info
 ```
 
