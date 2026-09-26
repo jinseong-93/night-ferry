@@ -4,6 +4,7 @@
 // 순서: npm run db:init → npm run calendar:sync → npm run events:seed
 import { quadWitchingEvents } from "../src/modules/calendar/expiry.ts";
 import { seedEvents } from "../src/modules/calendar/seed2026.ts";
+import { saveEventCoverage } from "../src/modules/calendar/coverage.ts";
 import { loadCalendar, saveEvents, saveTrackedCompanies } from "../src/modules/calendar/store.ts";
 import { TRACKED_COMPANIES } from "../src/modules/calendar/trackedCompanies.ts";
 import { closeDb } from "../src/lib/db.ts";
@@ -40,5 +41,11 @@ console.log(`이벤트 ${saved}건 저장${skipped > 0 ? `, ${skipped}건 건너
 
 const companies = await saveTrackedCompanies(TRACKED_COMPANIES);
 console.log(`추적 기업 ${companies}개 저장`);
+
+// 어디까지 채웠는지 기록합니다. 이게 없으면 시드가 끝나는 날 이후로
+// "이벤트 없음"과 "모름"을 구분하지 못해 D4 가 조용히 무력화됩니다.
+await saveEventCoverage(lastEventDay, `events:seed ${year}`);
+console.log(`이벤트 커버리지 ${lastEventDay} 까지로 기록`);
+console.log(`→ 청산일이 이 날짜를 넘으면 매수를 건너뜁니다. 다음 해 일정을 넣으면 함께 갱신됩니다.`);
 
 await closeDb();

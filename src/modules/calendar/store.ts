@@ -94,3 +94,29 @@ export async function saveTrackedCompanies(companies: readonly TrackedCompany[])
   }
   return companies.length;
 }
+
+/**
+ * 실적 발표일을 갱신하며 가장 오래된 순으로 티커를 고릅니다.
+ *
+ * 25개를 한 번에 조회하면 웹 검색이 얕아지고 한 번 실행이 길어집니다.
+ * 몇 개씩 돌려가며 채웁니다. 상태 기반이라 실행이 밀리거나 겹쳐도 안전합니다.
+ */
+export async function stalestCompanies(limit: number): Promise<string[]> {
+  const sql = db();
+  const rows = await sql<{ ticker: string }[]>`
+    select ticker from tracked_companies
+    order by updated_at asc nulls first
+    limit ${limit}
+  `;
+  return rows.map((r) => r.ticker);
+}
+
+/** 조회한 실적일을 기록합니다. 못 찾았으면 null 로 두고 시각만 올립니다. */
+export async function saveEarningsDate(ticker: string, day: string | null): Promise<void> {
+  const sql = db();
+  await sql`
+    update tracked_companies
+    set next_earnings = ${day}, updated_at = now()
+    where ticker = ${ticker}
+  `;
+}

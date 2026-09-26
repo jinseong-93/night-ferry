@@ -11,7 +11,7 @@ import {
   analyzeReason, fetchDisclosures, fetchNews, loadDisclosureTitles,
   saveDisclosures, saveSelections, type Rationale,
 } from "@/modules/briefing";
-import { decidePause, loadCalendar, loadEvents, nextTradingDay, prevTradingDay, isTradingDay, syncCalendar } from "@/modules/calendar";
+import { decidePause, loadCalendar, loadEventCoverage, loadEvents, nextTradingDay, prevTradingDay, isTradingDay, syncCalendar } from "@/modules/calendar";
 import { candidateMessage, createApproval, errorMessage, noCandidateMessage, pausedMessage, sendMessage, setMessageId } from "@/modules/notifier";
 import { fetchDayQuote, runLiveScreen } from "@/modules/screener";
 import { fillOpens, recordScreenDay } from "@/modules/screener/outcomes";
@@ -54,7 +54,10 @@ export async function GET(req: NextRequest) {
     const wide = await loadCalendar(today, kstDate(new Date(Date.now() + 14 * 86_400_000)));
     const sellDay = nextTradingDay(today, wide);
     const events = await loadEvents(today, sellDay ?? today);
-    const pause = decidePause(today, sellDay, events);
+    // 이벤트를 어디까지 채웠는지 함께 봅니다. 표가 비어 있는 것과
+    // "그날 이벤트가 없다"는 다릅니다.
+    const coverage = await loadEventCoverage();
+    const pause = decidePause(today, sellDay, events, coverage);
     if (pause.pause) {
       await sendMessage(pausedMessage(pause.reason));
       await writeLog("cron_screen", "skipped", pause.reason);

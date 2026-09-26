@@ -82,16 +82,36 @@ export type PauseDecision =
 /**
  * D4 판정. 오늘 매수했을 때 밤사이 중요도 '상' 이벤트에 노출되는지 봅니다.
  *
- * sellDay 가 null 이면(달력을 모르면) 무조건 쉽니다.
- * 언제 팔게 될지 모르는 채로 사는 것은 규칙 밖입니다.
+ * 세 가지 "모름"에 전부 멈춥니다. 모르는 것을 "없음"으로 취급하면
+ * 조건이 조용히 사라집니다(CLAUDE.md 안전 규칙 5).
+ *
+ *   sellDay === null        거래일 달력을 모름
+ *   coverageUntil === null  이벤트를 어디까지 채웠는지 모름
+ *   sellDay > coverageUntil 청산일이 채워둔 범위 밖
+ *
+ * 세 번째가 특히 조용합니다. 이벤트 시드가 2026-12-11 에서 끝나면 그 뒤로는
+ * FOMC 가 있어도 market_events 가 비어 "이벤트 없음 → 매수" 가 됩니다.
+ * 채운 범위를 따로 들고 있어야 "없다"와 "모른다"를 구분할 수 있습니다.
  */
 export function decidePause(
   buyDay: string,
   sellDay: string | null,
   events: readonly MarketEvent[],
+  /** 이벤트를 채워둔 마지막 날(YYYY-MM-DD). 모르면 null */
+  coverageUntil: string | null,
 ): PauseDecision {
   if (sellDay === null) {
     return { pause: true, reason: "거래일 달력을 몰라 청산일을 계산할 수 없습니다", events: [] };
+  }
+  if (coverageUntil === null) {
+    return { pause: true, reason: "경제 이벤트를 어디까지 채웠는지 알 수 없습니다", events: [] };
+  }
+  if (sellDay > coverageUntil) {
+    return {
+      pause: true,
+      reason: `경제 이벤트가 ${coverageUntil} 까지만 채워져 있습니다 (청산일 ${sellDay})`,
+      events: [],
+    };
   }
 
   const window = holdingWindow(buyDay, sellDay);

@@ -10,6 +10,9 @@ import {
 import { etToInstant, kstToInstant } from "@/modules/calendar/timezone";
 import { nextTradingDay, type Calendar } from "@/modules/calendar/tradingDay";
 
+/** 이벤트를 넉넉히 채워둔 상황. 커버리지 자체를 보는 테스트는 따로 있습니다. */
+const COVERED = "2099-12-31";
+
 /** 2026-09-23(수) ~ 10-05(월). 10-01·10-02 는 가상 휴장일. */
 const cal: Calendar = new Map([
   ["2026-09-23", true],
@@ -96,12 +99,12 @@ describe("decidePause — D4 판정", () => {
   const sellDay = nextTradingDay(buyDay, cal);
 
   it("이벤트가 없으면 매매한다", () => {
-    expect(decidePause(buyDay, sellDay, [])).toEqual({ pause: false });
+    expect(decidePause(buyDay, sellDay, [], COVERED)).toEqual({ pause: false });
   });
 
   it("밤사이 CPI 가 있으면 쉰다", () => {
     const cpi = ev("미국 CPI", 3, etToInstant("2026-09-24", 8, 30));
-    const d = decidePause(buyDay, sellDay, [cpi]);
+    const d = decidePause(buyDay, sellDay, [cpi], COVERED);
     expect(d.pause).toBe(true);
     expect(d.pause && d.reason).toContain("미국 CPI");
   });
@@ -116,16 +119,16 @@ describe("decidePause — D4 판정", () => {
       importance: 3,
       at: kstToInstant("2026-09-24", 10, 0),
     };
-    expect(decidePause(buyDay, sellDay, [bok])).toEqual({ pause: false });
+    expect(decidePause(buyDay, sellDay, [bok], COVERED)).toEqual({ pause: false });
   });
 
   it("중요도 중은 쉬는 이유가 되지 않는다", () => {
     const earnings = ev("NVDA 실적", 2, etToInstant("2026-09-24", 16, 0));
-    expect(decidePause(buyDay, sellDay, [earnings])).toEqual({ pause: false });
+    expect(decidePause(buyDay, sellDay, [earnings], COVERED)).toEqual({ pause: false });
   });
 
   it("청산일을 모르면 무조건 쉰다", () => {
-    const d = decidePause("2026-12-31", null, []);
+    const d = decidePause("2026-12-31", null, [], COVERED);
     expect(d.pause).toBe(true);
     expect(d.pause && d.reason).toContain("달력");
   });
@@ -135,8 +138,25 @@ describe("decidePause — D4 판정", () => {
     const sell = nextTradingDay("2026-09-30", cal);
     expect(sell).toBe("2026-10-05");
     const cpi = ev("미국 CPI", 3, etToInstant("2026-10-02", 8, 30));
-    expect(decidePause("2026-09-30", sell, [cpi]).pause).toBe(true);
+    expect(decidePause("2026-09-30", sell, [cpi], COVERED).pause).toBe(true);
   });
+  it("이벤트를 어디까지 채웠는지 모르면 쉰다", () => {
+    const d = decidePause(buyDay, sellDay, [], null);
+    expect(d.pause).toBe(true);
+    expect(d.pause && d.reason).toContain("어디까지");
+  });
+
+  it("청산일이 채워둔 범위를 넘으면 쉰다 — 이게 없으면 시드가 끝난 뒤 D4 가 조용히 죽는다", () => {
+    // 이벤트 표는 비어 있지만 "없다"가 아니라 "모른다"입니다.
+    const d = decidePause(buyDay, sellDay, [], "2026-09-24");
+    expect(d.pause).toBe(true);
+    expect(d.pause && d.reason).toContain("2026-09-24");
+  });
+
+  it("청산일이 범위 안이면 정상 판정한다", () => {
+    expect(decidePause(buyDay, sellDay, [], sellDay)).toEqual({ pause: false });
+  });
+
 });
 
 describe("sectorWarnings", () => {

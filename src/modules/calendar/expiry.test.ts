@@ -10,6 +10,9 @@ import {
 import { instantToKst } from "@/modules/calendar/timezone";
 import { nextTradingDay } from "@/modules/calendar/tradingDay";
 
+/** 이벤트를 넉넉히 채워둔 상황. 커버리지 자체를 보는 테스트는 따로 있습니다. */
+const COVERED = "2099-12-31";
+
 describe("nthWeekdayOfMonth", () => {
   it("2026년 9월 1일은 화요일이다", () => {
     expect(nthWeekdayOfMonth(2026, 9, "Tue", 1)).toBe("2026-09-01");
@@ -76,7 +79,7 @@ describe("quadWitchingEvents — D4 동시만기 규칙", () => {
       ["2026-09-10", true],
     ]);
     const sellDay = nextTradingDay("2026-09-09", cal);
-    const d = decidePause("2026-09-09", sellDay, events);
+    const d = decidePause("2026-09-09", sellDay, events, COVERED);
     expect(d.pause).toBe(true);
     expect(d.pause && d.reason).toContain("동시만기");
   });
@@ -88,6 +91,6 @@ describe("quadWitchingEvents — D4 동시만기 규칙", () => {
       ["2026-09-11", true],
     ]);
     const sellDay = nextTradingDay("2026-09-10", cal);
-    expect(decidePause("2026-09-10", sellDay, events)).toEqual({ pause: false });
+    expect(decidePause("2026-09-10", sellDay, events, COVERED)).toEqual({ pause: false });
   });
 });
