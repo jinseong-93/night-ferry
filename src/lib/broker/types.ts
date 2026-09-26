@@ -21,11 +21,14 @@ export type OrderRequest = {
   symbol: string;
   side: Side;
   qty: number;
-  /**
-   * 지정가 (원). 생략하면 시장가입니다.
-   * 종가 체결 구간 전용 주문구분은 아직 넣지 않았습니다. docs/DECISIONS.md D5 확인 후 추가하세요.
-   */
+  /** 지정가 (원). 생략하고 ordDvsn 도 없으면 시장가입니다. */
   price?: number;
+  /**
+   * KIS 주문구분 코드(ORD_DVSN). 생략하면 price 유무로 지정가/시장가가 갈립니다.
+   * 시간외 종가 매수처럼 특수 구분이 필요할 때 직접 넣습니다.
+   * 값은 lib/broker/kis.ts 의 ORD_DVSN 을 쓰세요.
+   */
+  ordDvsn?: string;
 };
 
 export type OrderResult = {
