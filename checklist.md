@@ -178,3 +178,21 @@
 - [ ] 5단계 notifier — 텔레그램 승인 흐름
 - [ ] D8 스케줄러 — 15:40, 익일 08:50 트리거
 - [ ] `next_day_outcome` 기록 — 과거이력 조건의 실시간 데이터원
+
+---
+
+# 체크리스트 — 5단계 notifier
+
+## 완료
+- [x] `telegram.ts` — 발송·버튼·편집·웹훅 설정
+- [x] `approval.ts` — 승인 상태를 DB 에. 서버리스는 메모리가 안 남습니다
+- [x] `messages.ts` — 문안. 마크다운 안 씀(종목명 특수문자로 파싱이 깨짐)
+- [x] `webhook.ts` — secret token + chat_id 두 겹 검증
+- [x] 명령 `/start` `/stop` `/status` `/balance` `/help`
+- [x] 테스트 25개
+- [x] 실제 발송 확인 (버튼 포함)
+
+## 남은 것
+- [ ] API 라우트 — `/api/telegram/webhook`
+- [ ] 배포 후 `setWebhook` 1회 실행
+- [ ] 버튼 실제 클릭 검증 (웹훅이 있어야 가능)

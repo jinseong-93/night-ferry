@@ -313,6 +313,24 @@ create table if not exists minute_progress (
   primary key (code, trade_day)
 );
 
+-- ── 승인 (5단계 notifier) ──────────────────────────────────────────────
+
+-- 텔레그램 승인 상태. 서버리스는 메모리가 안 남아 DB 에 둡니다.
+-- 15:40 에 후보를 보내고, 버튼을 누르면 여기가 바뀌고,
+-- 매수 사이클이 이걸 읽어 실제로 삽니다.
+create table if not exists approvals (
+  krx_day     date primary key,
+  /** pending / approved / rejected / expired */
+  status      text not null default 'pending',
+  /** 후보 전체. [{symbol,name,close,reason,market}] */
+  candidates  jsonb not null,
+  /** 승인된 종목코드 목록. 전체 승인이면 후보 전부 */
+  approved    jsonb,
+  message_id  int,
+  created_at  timestamptz not null default now(),
+  decided_at  timestamptz
+);
+
 -- ── 마이그레이션 ────────────────────────────────────────────────────────
 --
 -- 주의: 위의 create table if not exists 는 테이블이 이미 있으면 통째로 건너뜁니다.

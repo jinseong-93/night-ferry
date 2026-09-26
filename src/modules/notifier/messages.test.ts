@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import type { Candidate } from "@/modules/notifier/approval";
+import {
+  balanceMessage, candidateMessage, decidedMessage, noCandidateMessage,
+  orderResultMessage, pausedMessage,
+} from "@/modules/notifier/messages";
+
+const cand = (symbol: string, name: string, close: number): Candidate => ({
+  symbol, name, close, market: "KOSPI", reason: "수주 공시, 거래량 급증",
+});
+
+describe("candidateMessage", () => {
+  const base = {
+    candidates: [cand("005930", "삼성전자", 50_000), cand("000660", "SK하이닉스", 100_000)],
+    allocPerSlot: 500_000,
+    now: new Date("2026-09-28T06:40:00Z"), // 15:40 KST
+  };
+
+  it("종목과 예상 수량을 보여준다", () => {
+    const { text } = candidateMessage(base);
+    expect(text).toContain("삼성전자");
+    expect(text).toContain("10주"); // 50만 / 5만
+    expect(text).toContain("5주");  // 50만 / 10만
+  });
+
+  it("시각을 KST 로 표시한다", () => {
+    expect(candidateMessage(base).text).toContain("15:40");
+  });
+
+  it("전체 승인·쉬기 버튼이 있다", () => {
+    const { buttons } = candidateMessage(base);
+    const flat = buttons.flat();
+    expect(flat.some((b) => b.data === "ap:all")).toBe(true);
+    expect(flat.some((b) => b.data === "ap:none")).toBe(true);
+  });
+
+  it("종목이 여럿이면 개별 버튼이 있다", () => {
+    const { buttons } = candidateMessage(base);
+    expect(buttons.flat().filter((b) => b.data.startsWith("ap:one:"))).toHaveLength(2);
+  });
+
+  it("종목이 하나면 개별 버튼을 안 만든다", () => {
+    const { buttons } = candidateMessage({ ...base, candidates: [cand("005930", "삼성전자", 50_000)] });
+    expect(buttons.flat().some((b) => b.data.startsWith("ap:one:"))).toBe(false);
+  });
+
+  it("내일 영향 이벤트를 알린다", () => {
+    const { text } = candidateMessage({ ...base, events: ["미국 CPI 발표 (21:30)"] });
+    expect(text).toContain("CPI");
+  });
+
+  it("마크다운 특수문자를 쓰지 않는다", () => {
+    // 종목명에 괄호·별표가 있으면 마크다운 파싱이 깨져 메시지가 안 갑니다.
+    const { text } = candidateMessage({ ...base, candidates: [cand("A", "테스트(우)*", 1000)] });
+    expect(text).toContain("테스트(우)*");
+  });
+});
+
+describe("decidedMessage", () => {
+  it("쉬기를 고르면 그렇게 말한다", () => {
+    expect(decidedMessage("rejected", [])).toContain("쉬기");
+  });
+
+  it("승인하면 선택된 종목을 보여준다", () => {
+    expect(decidedMessage("approved", [cand("005930", "삼성전자", 50_000)])).toContain("삼성전자");
+  });
+});
+
+describe("orderResultMessage", () => {
+  it("상태별 아이콘을 붙인다", () => {
+    const t = orderResultMessage("매수 결과", [
+      { symbol: "005930", qty: 10, status: "sent", detail: "주문번호 123" },
+      { symbol: "000660", qty: 5, status: "failed", detail: "잔고 부족" },
+      { symbol: "035720", qty: 3, status: "dry_run", detail: "DRY_RUN=true" },
+    ]);
+    expect(t).toContain("✅");
+    expect(t).toContain("❌");
+    expect(t).toContain("🧪");
+  });
+
+  it("종목명을 붙일 수 있다", () => {
+    const t = orderResultMessage("매수 결과",
+      [{ symbol: "005930", qty: 10, status: "sent", detail: "ok" }],
+      (s) => (s === "005930" ? "삼성전자" : undefined));
+    expect(t).toContain("삼성전자");
+  });
+
+  it("처리한 게 없으면 그렇게 말한다", () => {
+    expect(orderResultMessage("매수 결과", [])).toContain("없습니다");
+  });
+});
+
+describe("기타 메시지", () => {
+  it("후보 없음", () => {
+    expect(noCandidateMessage()).toContain("조건을 만족하는 종목이 없습니다");
+  });
+
+  it("이벤트로 쉼", () => {
+    expect(pausedMessage("미국 CPI 발표")).toContain("CPI");
+  });
+
+  it("잔고 — 보유 없음", () => {
+    expect(balanceMessage(1_000_000, [])).toContain("보유 종목 없음");
+  });
+
+  it("잔고 — 손익률 표시", () => {
+    const t = balanceMessage(500_000, [
+      { symbol: "005930", qty: 10, avgPrice: 50_000, currentPrice: 55_000 },
+    ]);
+    expect(t).toContain("+10.00%");
+    expect(t).toContain("550,000원");
+  });
+});

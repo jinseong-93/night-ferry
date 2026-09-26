@@ -1,0 +1,121 @@
+// 텔레그램 메시지 문안. 순수 함수라 테스트됩니다.
+//
+// 마크다운을 쓰지 않습니다. 종목명에 특수문자가 있으면 파싱이 깨져
+// 메시지가 아예 안 갑니다. 알림이 안 가는 것이 가장 나쁩니다.
+import type { Button } from "@/modules/notifier/telegram";
+import type { Candidate } from "@/modules/notifier/approval";
+import type { OrderOutcome } from "@/modules/trading";
+
+const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
+
+/** 15:40 후보 발송. */
+export function candidateMessage(opts: {
+  candidates: readonly Candidate[];
+  /** 자리당 예산(원) */
+  allocPerSlot: number;
+  /** 내일 영향 이벤트 요약. 없으면 생략 */
+  events?: readonly string[];
+  now?: Date;
+}): { text: string; buttons: Button[][] } {
+  const t = opts.now ?? new Date();
+  const hhmm = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).format(t);
+
+  const lines = [`📋 오늘의 종가매매 후보 (${hhmm})`];
+
+  if (opts.events?.length) {
+    lines.push("", "⚠️ 내일 영향 이벤트");
+    for (const e of opts.events) lines.push(`   ${e}`);
+  }
+
+  lines.push("");
+  opts.candidates.forEach((c, i) => {
+    const qty = Math.floor(opts.allocPerSlot / c.close);
+    lines.push(`${i + 1}. ${c.name} (${c.symbol})`);
+    lines.push(`   ${c.reason}`);
+    lines.push(`   ${won(c.close)} × ${qty}주 = 약 ${won(qty * c.close)}`);
+    lines.push("");
+  });
+
+  lines.push("내일 09:00 시초가에 전량 매도합니다.");
+
+  // 버튼: 전체 승인 / 개별 / 오늘 쉬기
+  const rows: Button[][] = [];
+  if (opts.candidates.length > 1) {
+    rows.push(opts.candidates.map((c, i) => ({ text: `${i + 1}번만`, data: `ap:one:${c.symbol}` })));
+  }
+  rows.push([
+    { text: "✅ 전체 승인", data: "ap:all" },
+    { text: "🛑 오늘 쉬기", data: "ap:none" },
+  ]);
+
+  return { text: lines.join("\n"), buttons: rows };
+}
+
+/** 후보가 없는 날. */
+export function noCandidateMessage(reason?: string): string {
+  return ["📭 오늘은 조건을 만족하는 종목이 없습니다.", reason ? `   ${reason}` : ""]
+    .filter(Boolean).join("\n");
+}
+
+/** 중요 이벤트로 쉬는 날. */
+export function pausedMessage(reason: string): string {
+  return `🛑 오늘은 매매하지 않습니다.\n\n${reason}\n\n후보와 브리핑은 평소대로 기록합니다.`;
+}
+
+/** 주문 결과. */
+export function orderResultMessage(
+  title: string,
+  outcomes: readonly OrderOutcome[],
+  nameOf?: (symbol: string) => string | undefined,
+): string {
+  if (outcomes.length === 0) return `${title}\n\n처리한 종목이 없습니다.`;
+  const icon: Record<OrderOutcome["status"], string> = {
+    sent: "✅", failed: "❌", dry_run: "🧪", skipped: "⏭️",
+  };
+  const lines = [title, ""];
+  for (const o of outcomes) {
+    const name = nameOf?.(o.symbol) ?? o.symbol;
+    lines.push(`${icon[o.status]} ${name} ${o.qty > 0 ? `${o.qty}주` : ""}`.trimEnd());
+    lines.push(`   ${o.detail}`);
+  }
+  return lines.join("\n");
+}
+
+/** 승인 후 원래 메시지를 이걸로 바꿉니다. 버튼이 사라집니다. */
+export function decidedMessage(
+  kind: "approved" | "rejected",
+  picked: readonly Candidate[],
+): string {
+  if (kind === "rejected") return "🛑 오늘 쉬기로 했습니다.";
+  if (picked.length === 0) return "✅ 승인했지만 선택된 종목이 없습니다.";
+  const lines = ["✅ 승인했습니다.", ""];
+  for (const c of picked) lines.push(`   ${c.name} (${c.symbol})`);
+  lines.push("", "15:40~16:00 시간외 종가로 매수합니다.");
+  return lines.join("\n");
+}
+
+export function errorMessage(where: string, detail: string): string {
+  return `❗ ${where} 실패\n\n${detail}`;
+}
+
+export function balanceMessage(cash: number, holdings: readonly {
+  symbol: string; qty: number; avgPrice: number; currentPrice: number;
+}[]): string {
+  const lines = ["💰 잔고", "", `현금 ${won(cash)}`];
+  if (holdings.length === 0) {
+    lines.push("보유 종목 없음");
+  } else {
+    lines.push("");
+    let total = 0;
+    for (const h of holdings) {
+      const value = h.qty * h.currentPrice;
+      total += value;
+      const pnl = h.avgPrice > 0 ? (h.currentPrice / h.avgPrice - 1) * 100 : 0;
+      lines.push(`${h.symbol} ${h.qty}주  ${won(value)}  ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}%`);
+    }
+    lines.push("", `평가금액 ${won(total)}  합계 ${won(total + cash)}`);
+  }
+  return lines.join("\n");
+}
