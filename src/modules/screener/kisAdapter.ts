@@ -12,7 +12,6 @@
 // 20~50개로 줄인 뒤 부르므로 호출 수가 크게 줄어듭니다.
 import { kisRequest } from "@/lib/kis/client";
 import type { Market } from "@/modules/backtest/cost";
-import type { ScreenParams } from "@/modules/screener/params";
 import type { ScreenInput } from "@/modules/screener/types";
 
 const RANK_PATH = "/uapi/domestic-stock/v1/quotations/volume-rank";
@@ -68,10 +67,13 @@ export type RankedStock = {
   listedShares: number;
 };
 
-/** 거래대금 순위 상위 종목을 받습니다. */
-export async function fetchTradeValueRank(
-  params: Pick<ScreenParams, "maxPrice">,
-): Promise<RankedStock[]> {
+/**
+ * 거래대금 순위 상위 종목을 받습니다.
+ *
+ * 가격 범위는 걸지 않습니다. D1 에서 주가 상한 조건을 뺐습니다
+ * (자금 규모 제약이었고 자리 수를 2개로 줄여 필요가 없어졌습니다).
+ */
+export async function fetchTradeValueRank(): Promise<RankedStock[]> {
   const res = await kisRequest<RankResponse>({
     method: "GET",
     path: RANK_PATH,
@@ -85,7 +87,7 @@ export async function fetchTradeValueRank(
       FID_TRGT_CLS_CODE: "111111111",
       FID_TRGT_EXLS_CLS_CODE: EXCLUDE_ALL,
       FID_INPUT_PRICE_1: "",
-      FID_INPUT_PRICE_2: String(params.maxPrice),
+      FID_INPUT_PRICE_2: "",
       FID_VOL_CNT: "",
       FID_INPUT_DATE_1: "",
     },
@@ -133,7 +135,18 @@ export async function fetchHighAndCap(
 export function toScreenInput(
   s: RankedStock,
   market: Market,
-  extra: { high?: number; prevClose?: number; marketCap?: number | null } = {},
+  extra: {
+    open?: number;
+    high?: number;
+    low?: number;
+    prevClose?: number;
+    marketCap?: number | null;
+    /** 그날 이 종목의 공시 제목 */
+    disclosureTitles?: readonly string[];
+    /** 이 종목의 과거 유사 상황 성과 */
+    pastOutcomes?: readonly number[];
+    hasVi?: boolean | null;
+  } = {},
   excludedByMaster = false,
 ): ScreenInput {
   // 상승률로 전일 종가를 역산합니다. 별도 조회값이 있으면 그쪽이 정확합니다.
@@ -144,14 +157,20 @@ export function toScreenInput(
         ? Math.round(s.close / (1 + s.changeRate))
         : 0;
 
+  // 시가·고가·저가는 volume-rank 응답에 없습니다. 2단계 조회로 채워야
+  // "양봉 약함", "종가 상단 아님", "변동폭" 규칙이 작동합니다.
+  // 없으면 종가와 같게 둬 규칙이 건너뛰거나 통과하게 합니다.
+  const high = extra.high && extra.high > 0 ? extra.high : s.close;
+  const low = extra.low && extra.low > 0 ? extra.low : s.close;
+
   return {
     code: s.code,
     name: s.name,
     market,
+    open: extra.open && extra.open > 0 ? extra.open : s.close,
+    high,
+    low,
     close: s.close,
-    // 고가를 모르면 종가와 같게 둡니다. 이러면 "고가 근처 마감" 규칙이
-    // 항상 통과하는데, 떨어뜨리는 것보다 낫습니다. 2단계 조회로 채우세요.
-    high: extra.high && extra.high > 0 ? extra.high : s.close,
     prevClose,
     tradeValue: s.tradeValue,
     tradeValueRank: s.rank,
@@ -159,9 +178,8 @@ export function toScreenInput(
     prevVolume: s.prevVolume,
     marketCap: extra.marketCap ?? null,
     excludedByMaster,
-    // 수급과 VI 는 아직 붙이지 않았습니다. 규칙이 건너뜁니다.
-    foreignNet: null,
-    institutionNet: null,
-    hasVi: null,
+    pastOutcomes: extra.pastOutcomes,
+    disclosureTitles: extra.disclosureTitles,
+    hasVi: extra.hasVi ?? null,
   };
 }

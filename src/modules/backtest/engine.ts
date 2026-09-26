@@ -6,7 +6,7 @@
 import { settle, type CostParams, type Market, DEFAULT_COST } from "@/modules/backtest/cost";
 import { prevDayMap, toScreenInputs } from "@/modules/screener/backtestAdapter";
 import { classifyReason } from "@/modules/briefing/reason";
-import { screenDay } from "@/modules/screener/rules";
+import { passesBase, screenDay } from "@/modules/screener/rules";
 
 export type Bar = {
   code: string;
@@ -223,7 +223,12 @@ export function topByTradeValue(
  * screener 규칙을 백테스트 selector 로 씁니다.
  *
  * 실시간 경로와 같은 규칙 함수를 통과시킨 뒤, 남은 종목 중 거래대금 상위
- * maxPicks 개를 삽니다. D3 의 "최종 3종목"에 해당합니다.
+ * maxPicks 개를 삽니다.
+ *
+ * ⚠️ 과거 이력 조건 때문에 상태를 들고 있습니다. 날짜가 앞으로 가면서
+ *    종목별 성과를 쌓습니다. 미래를 보지 않으려면 판정 시점에 그때까지
+ *    쌓인 것만 있어야 하므로, 이 selector 는 반드시 날짜 순서대로
+ *    호출되어야 합니다. runBacktest 가 그렇게 호출합니다.
  */
 export function screenerSelector(opts: {
   params: import("@/modules/screener/params").ScreenParams;
@@ -232,21 +237,49 @@ export function screenerSelector(opts: {
   days: readonly string[];
   maxPicks: number;
   disabled?: readonly string[];
-  /** 날짜별 종목별 수급. 주면 "수급 주체" 규칙이 실제로 작동합니다. */
-  flows?: ReadonlyMap<string, ReadonlyMap<string, import("@/modules/screener/backtestAdapter").DayFlow>>;
+  /** 날짜별 종목별 공시 제목. 주면 악재 규칙이 작동합니다. */
+  disclosures?: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
   /** 날짜별 판정 결과를 받아 갑니다. 추림 과정을 기록할 때 씁니다. */
   onDay?: (day: string, total: number, passed: number) => void;
 }): Selector {
   const dayIndex = new Map(opts.days.map((d, i) => [d, i]));
+  // 종목별 과거 성과. 앞으로 걸어가며 쌓습니다.
+  const past = new Map<string, number[]>();
+
   return (bars, day) => {
     const i = dayIndex.get(day);
     const prevDay = i !== undefined && i > 0 ? opts.days[i - 1] : undefined;
     const prev = prevDayMap(opts.barsByDay, prevDay);
-    const inputs = toScreenInputs(bars, prev, opts.metaByCode, opts.flows?.get(day));
+    const inputs = toScreenInputs(bars, prev, opts.metaByCode, {
+      disclosures: opts.disclosures?.get(day),
+      past,
+    });
     const results = screenDay(inputs, opts.params, { disabled: opts.disabled });
 
     const passedCodes = new Set(results.filter((r) => r.passed).map((r) => r.code));
     opts.onDay?.(day, inputs.length, passedCodes.size);
+
+    // 이번 날의 결과를 과거 이력에 더합니다. 판정이 끝난 뒤여야 합니다.
+    //
+    // 기본 조건을 만족한 종목만 쌓습니다. 과거 이력은 "이 종목이 비슷한
+    // 상황이었을 때 어땠나"를 보는 것이라, 아무 날이나 쌓으면 의미가
+    // "그냥 이 종목 평균"으로 바뀝니다.
+    const nextDay = i !== undefined ? opts.days[i + 1] : undefined;
+    if (nextDay) {
+      const nextBars = new Map((opts.barsByDay.get(nextDay) ?? []).map((b) => [b.code, b]));
+      for (const inp of inputs) {
+        if (!passesBase(inp, opts.params)) continue;
+        const nb = nextBars.get(inp.code);
+        if (!nb || nb.open <= 0) continue;
+        const r = settle(
+          { buyPrice: inp.close, sellPrice: nb.open, qty: 1, market: inp.market },
+          DEFAULT_COST,
+        );
+        const list = past.get(inp.code);
+        if (list) list.push(r.netReturn);
+        else past.set(inp.code, [r.netReturn]);
+      }
+    }
 
     return [...bars]
       .filter((b) => passedCodes.has(b.code))

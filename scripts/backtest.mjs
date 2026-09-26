@@ -5,6 +5,7 @@ import { closeDb } from "../src/lib/db.ts";
 import { DEFAULT_COST, breakEvenReturn, roundTripCostRate } from "../src/modules/backtest/cost.ts";
 import { runBacktest, screenerSelector, topByTradeValue } from "../src/modules/backtest/engine.ts";
 import { loadBars, loadStockMeta } from "../src/modules/backtest/store.ts";
+import { loadDisclosureTitles } from "../src/modules/briefing/dart.ts";
 import { DEFAULT_PARAMS } from "../src/modules/screener/params.ts";
 import { RULE_NAMES } from "../src/modules/screener/rules.ts";
 
@@ -71,35 +72,40 @@ try {
 
   // ── D1 스크리닝 전략 ──────────────────────────────────────────────
   const metaByCode = await loadStockMeta();
-  console.log("\nD1 스크리닝 적용 (docs/DECISIONS.md)");
+  const disclosures = await loadDisclosureTitles(days[0], days[days.length - 1]);
+  console.log("\nD1 확정 조건 (docs/DECISIONS.md D1, out-of-sample 검증 통과)");
   console.log("  " + [
-    `거래대금 ${DEFAULT_PARAMS.maxTradeValueRank}위 이내`,
-    `${Math.round(DEFAULT_PARAMS.minTradeValue / 1e8)}억 이상`,
+    `거래대금 ${Math.round(DEFAULT_PARAMS.minTradeValue / 1e8)}억↑`,
+    `시총 ${DEFAULT_PARAMS.minMarketCap}억↑`,
     `상승률 ${pct(DEFAULT_PARAMS.minChangeRate)}~${pct(DEFAULT_PARAMS.maxChangeRate)}`,
-    `거래량 ${DEFAULT_PARAMS.minVolumeRatio * 100}%`,
-    `고가 -${pct(DEFAULT_PARAMS.maxCloseToHigh)} 이내`,
-    `시총 ${DEFAULT_PARAMS.minMarketCap}억 이상`,
-    `주가 ${(DEFAULT_PARAMS.maxPrice / 10000)}만원 이하`,
+    `거래량 ${DEFAULT_PARAMS.minVolumeRatio * 100}%↑`,
   ].join(" · "));
-  console.log("  ※ 외국인·기관 순매수와 VI 는 과거 데이터가 없어 건너뜁니다.\n");
+  console.log("  " + [
+    `과거이력 ${DEFAULT_PARAMS.minPastCount}회↑ 평균 ${pct(DEFAULT_PARAMS.minPastAvg)}↑`,
+    `양봉 ${pct(DEFAULT_PARAMS.maxBodyRate)} 이내`,
+    `종가위치 ${pct(DEFAULT_PARAMS.maxClosePosition)} 미만`,
+    `변동폭 ${pct(DEFAULT_PARAMS.maxVolatility)} 미만`,
+    "악재공시 없음",
+  ].join(" · "));
+  console.log("  ※ VI 는 과거 데이터가 없어 건너뜁니다.\n");
 
   let totalCand = 0, totalPassed = 0, dayCount = 0;
   const screened = runBacktest({
     days, barsByDay,
     select: screenerSelector({
       params: DEFAULT_PARAMS,
-      metaByCode, barsByDay, days,
-      maxPicks: 3,
+      metaByCode, barsByDay, days, disclosures,
+      maxPicks: 2,
       onDay: (_d, total, passed) => { totalCand += total; totalPassed += passed; dayCount++; },
     }),
     initialCapital: CAPITAL,
-    positionSlots: 3,
+    positionSlots: 2,
   });
-  results.push({ v: { label: "D1 스크리닝 3종목" }, r: screened });
+  results.push({ v: { label: "D1 확정조건 2종목" }, r: screened });
 
   console.log("-".repeat(72));
   console.log(
-    "D1 스크리닝 3종목".padEnd(26) +
+    "D1 확정조건 2종목".padEnd(26) +
       pct(screened.totalReturn).padStart(9) +
       String(screened.tradeCount).padStart(7) +
       pct(screened.winRate).padStart(8) +
@@ -114,14 +120,14 @@ try {
   // ── 슬리피지 민감도 ───────────────────────────────────────────────
   // 09:05~09:10 은 하루 중 변동성이 가장 큰 구간입니다. 시가에 그대로
   // 팔리지 않으므로, 마진이 얇으면 이 한 줄이 결론을 뒤집습니다.
-  console.log("\n슬리피지 민감도 — D1 스크리닝 3종목");
+  console.log("\n슬리피지 민감도 — D1 확정조건 2종목");
   console.log("  매도슬리피지".padEnd(16) + "누적".padStart(10) + "평균순익".padStart(11) + "판정".padStart(10));
   for (const bps of [0, 10, 20, 30, 50]) {
     const rr = runBacktest({
       days, barsByDay,
-      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, maxPicks: 3 }),
+      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, maxPicks: 2 }),
       initialCapital: CAPITAL,
-      positionSlots: 3,
+      positionSlots: 2,
       sellSlippageBps: bps,
     });
     const verdict = rr.avgNetReturn > 0 ? "플러스" : "마이너스";
@@ -140,9 +146,9 @@ try {
   const runWith = (disabled) =>
     runBacktest({
       days, barsByDay,
-      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, maxPicks: 3, disabled }),
+      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, maxPicks: 2, disabled }),
       initialCapital: CAPITAL,
-      positionSlots: 3,
+      positionSlots: 2,
       sellSlippageBps: 10,
     });
 

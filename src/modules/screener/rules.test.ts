@@ -1,41 +1,44 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PARAMS } from "@/modules/screener/params";
-import {
-  assignTradeValueRank,
-  computeMetrics,
-  RULE_NAMES,
-  screenDay,
-  screenOne,
-} from "@/modules/screener/rules";
+import { assignTradeValueRank, computeMetrics, RULE_NAMES, screenDay, screenOne } from "@/modules/screener/rules";
 import type { ScreenInput } from "@/modules/screener/types";
 
-/** D1 을 전부 통과하는 기본 종목. 테스트마다 한 조건씩 무너뜨립니다. */
+/**
+ * D1 확정 조건을 전부 통과하는 기본 종목.
+ * 전일 47,000 → 오늘 시가 49,500(갭 +5.3%), 장중 잠잠, 종가 50,000.
+ */
 function ok(over: Partial<ScreenInput> = {}): ScreenInput {
   return {
     code: "005930",
     market: "KOSPI",
-    close: 50_000,
-    high: 50_500, // 고가 대비 -1%
+    open: 49_500,
+    high: 51_000,      // 종가가 저가~고가 중 약 43% 지점 (상단 아님)
+    low: 49_000,
+    close: 50_000,     // 시가 대비 +1.0% (양봉 약함)
     prevClose: 47_000, // +6.4%
-    tradeValue: 50_000_000_000, // 500억
-    tradeValueRank: 30,
+    tradeValue: 50_000_000_000,
     volume: 2_000_000,
-    prevVolume: 1_000_000, // 200%
-    marketCap: 50_000, // 5조
+    prevVolume: 1_000_000,
+    marketCap: 50_000,
     excludedByMaster: false,
-    foreignNet: 10_000_000_000,
-    institutionNet: -1_000_000_000,
+    pastOutcomes: [0.01, 0.008, 0.012],  // 평균 +1.0%
+    disclosureTitles: [],
     hasVi: false,
     ...over,
   };
 }
 
 describe("computeMetrics", () => {
-  it("상승률·거래량비·고가대비를 계산한다", () => {
+  it("지표를 계산한다", () => {
     const m = computeMetrics(ok());
     expect(m.changeRate).toBeCloseTo(0.0638, 3);
     expect(m.volumeRatio).toBe(2);
-    expect(m.closeToHigh).toBeCloseTo(0.0099, 3);
+    expect(m.bodyRate).toBeCloseTo(0.0101, 3);
+    // 저가 49,000 ~ 고가 51,000 중 종가 50,000 → 50%
+    expect(m.closePosition).toBeCloseTo(0.5, 2);
+    expect(m.volatility).toBeCloseTo(0.0426, 3);
+    expect(m.pastCount).toBe(3);
+    expect(m.pastAvg).toBeCloseTo(0.01, 3);
   });
 
   it("전일 종가가 0이면 0으로 둔다", () => {
@@ -43,160 +46,153 @@ describe("computeMetrics", () => {
   });
 });
 
-describe("screenOne — 통과", () => {
+describe("통과", () => {
   it("모든 조건을 만족하면 통과한다", () => {
     const r = screenOne(ok(), DEFAULT_PARAMS);
-    expect(r.passed).toBe(true);
     expect(r.reasons).toEqual([]);
-    expect(r.skipped).toEqual([]);
+    expect(r.passed).toBe(true);
   });
 });
 
-describe("screenOne — 하드 제외", () => {
+describe("하드 제외", () => {
   it("마스터 제외 대상은 떨어진다", () => {
     const r = screenOne(ok({ excludedByMaster: true }), DEFAULT_PARAMS);
-    expect(r.passed).toBe(false);
     expect(r.reasons[0]).toContain("제외 대상");
   });
 
-  it("상한가는 떨어진다", () => {
-    // +30% 상한가
-    const r = screenOne(ok({ close: 61_100, high: 61_100, prevClose: 47_000 }), DEFAULT_PARAMS);
-    expect(r.passed).toBe(false);
+  it("악재 공시가 있으면 떨어진다", () => {
+    const r = screenOne(ok({ disclosureTitles: ["주요사항보고서(유상증자결정)"] }), DEFAULT_PARAMS);
+    expect(r.reasons[0]).toContain("악재");
   });
 
-  it("VI 발동은 떨어진다", () => {
+  it("VI 가 발동했으면 떨어진다", () => {
     const r = screenOne(ok({ hasVi: true }), DEFAULT_PARAMS);
-    expect(r.passed).toBe(false);
     expect(r.reasons[0]).toContain("VI");
   });
 });
 
-describe("screenOne — 수급 조건", () => {
+describe("수급 조건", () => {
   it("상승률이 낮으면 떨어진다", () => {
-    const r = screenOne(ok({ close: 47_400 }), DEFAULT_PARAMS); // +0.85%
-    expect(r.reasons[0]).toContain("상승률");
+    expect(screenOne(ok({ close: 47_400, open: 47_200 }), DEFAULT_PARAMS).reasons[0]).toContain("상승률");
   });
 
-  it("상승률이 과하면 떨어진다", () => {
-    const r = screenOne(ok({ close: 56_000, high: 56_000 }), DEFAULT_PARAMS); // +19%
+  it("상승률이 22% 를 넘으면 과열로 본다", () => {
+    // 상한가(+30%)도 여기서 걸러집니다. 매도 물량이 없어 살 수가 없습니다.
+    const r = screenOne(ok({ close: 61_100, open: 60_000, high: 61_100, low: 59_000 }), DEFAULT_PARAMS);
     expect(r.reasons[0]).toContain("과열");
   });
 
   it("거래량이 안 늘면 떨어진다", () => {
-    const r = screenOne(ok({ volume: 1_100_000 }), DEFAULT_PARAMS); // 110%
-    expect(r.reasons[0]).toContain("거래량");
-  });
-
-  it("고가에서 많이 밀리면 떨어진다", () => {
-    const r = screenOne(ok({ high: 55_000 }), DEFAULT_PARAMS); // 종가가 고가 대비 -9%
-    expect(r.reasons[0]).toContain("고가");
-  });
-
-  it("거래대금 순위가 밖이면 떨어진다", () => {
-    const r = screenOne(ok({ tradeValueRank: 500 }), DEFAULT_PARAMS);
-    expect(r.reasons[0]).toContain("순위");
+    expect(screenOne(ok({ volume: 1_100_000 }), DEFAULT_PARAMS).reasons[0]).toContain("거래량");
   });
 
   it("거래대금이 적으면 떨어진다", () => {
-    const r = screenOne(ok({ tradeValue: 5_000_000_000 }), DEFAULT_PARAMS); // 50억
-    expect(r.reasons[0]).toContain("거래대금");
+    expect(screenOne(ok({ tradeValue: 5_000_000_000 }), DEFAULT_PARAMS).reasons[0]).toContain("거래대금");
   });
 
   it("시총이 작으면 떨어진다", () => {
-    const r = screenOne(ok({ marketCap: 500 }), DEFAULT_PARAMS);
-    expect(r.reasons[0]).toContain("시총");
+    expect(screenOne(ok({ marketCap: 500 }), DEFAULT_PARAMS).reasons[0]).toContain("시총");
+  });
+});
+
+describe("새로 확정된 조건", () => {
+  it("장중에 많이 오른 종목(강한 양봉)은 떨어진다", () => {
+    // 시가 45,000 → 종가 50,000 = +11%. 장중 급등.
+    const r = screenOne(ok({ open: 45_000, high: 50_300, low: 44_800 }), DEFAULT_PARAMS);
+    expect(r.reasons[0]).toContain("장중 급등");
   });
 
-  it("주가가 10만원을 넘으면 떨어진다", () => {
-    // 100만원으로 3종목을 사려면 종목당 33만원이라 최소 3주가 안 됩니다.
-    const r = screenOne(ok({ close: 150_000, high: 151_000, prevClose: 140_000 }), DEFAULT_PARAMS);
-    expect(r.reasons[0]).toContain("주가");
+  it("고가권에서 마감하면 떨어진다", () => {
+    // ⚠️ 브리프는 고가 근처 마감을 좋게 봤지만 데이터는 정반대였습니다.
+    const r = screenOne(ok({ high: 50_050, low: 49_000 }), DEFAULT_PARAMS);
+    expect(r.reasons[0]).toContain("고가권");
   });
 
-  it("외국인·기관이 모두 순매도면 떨어진다", () => {
-    const r = screenOne(ok({ foreignNet: -1e9, institutionNet: -2e9 }), DEFAULT_PARAMS);
-    expect(r.reasons[0]).toContain("순매도");
+  it("변동폭이 크면 떨어진다", () => {
+    const r = screenOne(ok({ high: 53_000, low: 47_500 }), DEFAULT_PARAMS);
+    expect(r.reasons.join()).toContain("변동폭");
   });
 
-  it("둘 중 하나만 순매수여도 통과한다", () => {
-    const r = screenOne(ok({ foreignNet: -1e9, institutionNet: 5e9 }), DEFAULT_PARAMS);
-    expect(r.passed).toBe(true);
+  it("과거 성과가 나빴으면 떨어진다", () => {
+    const r = screenOne(ok({ pastOutcomes: [-0.01, -0.02, 0.001] }), DEFAULT_PARAMS);
+    expect(r.reasons[0]).toContain("과거 평균");
+  });
+
+  it("과거 표본이 부족하면 떨어진다", () => {
+    // 처음 보는 패턴의 종목도 성과가 나빴습니다.
+    const r = screenOne(ok({ pastOutcomes: [0.02] }), DEFAULT_PARAMS);
+    expect(r.reasons[0]).toContain("과거 표본");
   });
 });
 
 describe("데이터가 없으면 건너뛴다", () => {
-  it("수급 데이터가 없으면 탈락시키지 않고 skipped 에 넣는다", () => {
-    // 백테스트에는 외국인·기관 데이터가 없을 수 있습니다.
-    // 모르는 것을 근거로 떨어뜨리면 백테스트와 실전이 어긋납니다.
-    const r = screenOne(ok({ foreignNet: null, institutionNet: null }), DEFAULT_PARAMS);
+  it("과거 이력을 주지 않으면 건너뛴다", () => {
+    const r = screenOne(ok({ pastOutcomes: undefined }), DEFAULT_PARAMS);
     expect(r.passed).toBe(true);
-    expect(r.skipped).toContain("수급 주체");
+    expect(r.skipped).toContain("과거 이력");
   });
 
-  it("VI 데이터가 없으면 건너뛴다", () => {
+  it("공시를 주지 않으면 건너뛴다", () => {
+    const r = screenOne(ok({ disclosureTitles: undefined }), DEFAULT_PARAMS);
+    expect(r.passed).toBe(true);
+    expect(r.skipped).toContain("악재 공시");
+  });
+
+  it("VI 를 모르면 건너뛴다", () => {
     const r = screenOne(ok({ hasVi: null }), DEFAULT_PARAMS);
     expect(r.passed).toBe(true);
     expect(r.skipped).toContain("VI 발동");
   });
 
-  it("시총을 모르면 건너뛴다", () => {
-    const r = screenOne(ok({ marketCap: null }), DEFAULT_PARAMS);
+  it("공시가 빈 배열이면 '없음'이라 통과한다", () => {
+    // undefined(모름) 와 [](공시 없음) 는 다릅니다.
+    const r = screenOne(ok({ disclosureTitles: [] }), DEFAULT_PARAMS);
     expect(r.passed).toBe(true);
-    expect(r.skipped).toContain("시가총액");
-  });
-
-  it("전일 거래량이 없으면(신규상장) 건너뛴다", () => {
-    const r = screenOne(ok({ prevVolume: 0 }), DEFAULT_PARAMS);
-    expect(r.passed).toBe(true);
-    expect(r.skipped).toContain("거래량 급증");
+    expect(r.skipped).not.toContain("악재 공시");
   });
 });
 
-describe("규칙 끄기 — 백테스트에서 기여도 측정용", () => {
+describe("규칙 끄기", () => {
   it("끈 규칙은 적용되지 않는다", () => {
-    const bad = ok({ volume: 1_000_000 }); // 거래량 100%
+    const bad = ok({ volume: 1_000_000 });
     expect(screenOne(bad, DEFAULT_PARAMS).passed).toBe(false);
     expect(screenOne(bad, DEFAULT_PARAMS, { disabled: ["거래량 급증"] }).passed).toBe(true);
   });
 
-  it("규칙 이름이 전부 노출된다", () => {
-    expect(RULE_NAMES).toContain("상승률");
-    expect(RULE_NAMES).toContain("수급 주체");
-    expect(RULE_NAMES.length).toBeGreaterThan(8);
+  it("폐기된 조건이 규칙 목록에 없다", () => {
+    // 데이터가 반박했거나 기여가 없어 뺀 것들입니다.
+    expect(RULE_NAMES).not.toContain("고가 근처 마감");
+    expect(RULE_NAMES).not.toContain("수급 주체");
+    expect(RULE_NAMES).not.toContain("주가 상한");
+    expect(RULE_NAMES).not.toContain("거래대금 순위");
+  });
+
+  it("확정된 조건이 전부 있다", () => {
+    for (const n of ["과거 이력", "양봉 약함", "종가 상단 아님", "변동폭", "악재 공시"]) {
+      expect(RULE_NAMES).toContain(n);
+    }
   });
 });
 
-describe("collectAll — 탈락 사유 전부 모으기", () => {
-  it("기본은 첫 사유에서 멈춘다", () => {
-    const bad = ok({ marketCap: 100, close: 200_000, tradeValueRank: 999 });
-    expect(screenOne(bad, DEFAULT_PARAMS).reasons).toHaveLength(1);
-  });
-
-  it("collectAll 이면 모든 사유를 모은다", () => {
-    const bad = ok({ marketCap: 100, close: 200_000, tradeValueRank: 999 });
-    const r = screenOne(bad, DEFAULT_PARAMS, { collectAll: true });
-    expect(r.reasons.length).toBeGreaterThan(2);
+describe("collectAll", () => {
+  it("모든 사유를 모은다", () => {
+    const bad = ok({ marketCap: 100, tradeValue: 1e9, volume: 1e6 });
+    expect(screenOne(bad, DEFAULT_PARAMS, { collectAll: true }).reasons.length).toBeGreaterThan(2);
   });
 });
 
 describe("assignTradeValueRank", () => {
   it("거래대금 내림차순으로 1위부터 매긴다", () => {
-    const ranked = assignTradeValueRank([
-      { code: "A", tradeValue: 100 },
-      { code: "B", tradeValue: 300 },
-      { code: "C", tradeValue: 200 },
+    const r = assignTradeValueRank([
+      { code: "A", tradeValue: 100 }, { code: "B", tradeValue: 300 }, { code: "C", tradeValue: 200 },
     ]);
-    expect(ranked.map((r) => [r.code, r.tradeValueRank])).toEqual([
-      ["B", 1], ["C", 2], ["A", 3],
-    ]);
+    expect(r.map((x) => [x.code, x.tradeValueRank])).toEqual([["B",1],["C",2],["A",3]]);
   });
 });
 
 describe("screenDay", () => {
   it("하루치를 한 번에 판정한다", () => {
     const rows = [ok({ code: "A" }), ok({ code: "B", marketCap: 100 })];
-    const results = screenDay(rows, DEFAULT_PARAMS);
-    expect(results.filter((r) => r.passed).map((r) => r.code)).toEqual(["A"]);
+    expect(screenDay(rows, DEFAULT_PARAMS).filter((r) => r.passed).map((r) => r.code)).toEqual(["A"]);
   });
 });

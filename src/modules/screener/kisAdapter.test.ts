@@ -36,31 +36,41 @@ describe("toScreenInput", () => {
     expect(i.prevClose).toBe(47_100);
   });
 
-  it("고가를 모르면 종가와 같게 둔다", () => {
-    // 규칙이 항상 통과하게 됩니다. 모르는 값으로 떨어뜨리는 것보다 낫습니다.
+  it("OHLC 를 모르면 종가와 같게 둬 관련 규칙이 통과한다", () => {
+    // 2단계 조회로 채우기 전 상태입니다. 모르는 값으로 떨어뜨리지 않습니다.
     const i = toScreenInput(ranked(), "KOSPI");
+    expect(i.open).toBe(i.close);
     expect(i.high).toBe(i.close);
-    expect(screenOne(i, { ...DEFAULT_PARAMS, requireNetBuying: false }).passed).toBe(true);
+    expect(i.low).toBe(i.close);
   });
 
-  it("고가를 채우면 고가 근처 마감 규칙이 실제로 판정한다", () => {
-    const i = toScreenInput(ranked(), "KOSPI", { high: 56_000, marketCap: 50_000 });
-    const r = screenOne(i, { ...DEFAULT_PARAMS, requireNetBuying: false });
-    expect(r.passed).toBe(false);
-    expect(r.reasons[0]).toContain("고가");
-  });
-
-  it("수급과 VI 는 null 이라 규칙이 건너뛴다", () => {
-    const i = toScreenInput(ranked(), "KOSPI", { high: 50_500, marketCap: 50_000 });
+  it("OHLC 를 채우면 양봉·종가위치 규칙이 실제로 판정한다", () => {
+    // 시가 45,000 → 종가 50,000 = 장중 +11% 급등
+    const i = toScreenInput(ranked(), "KOSPI",
+      { open: 45_000, high: 50_300, low: 44_800, marketCap: 50_000, pastOutcomes: [0.01,0.01,0.01] });
     const r = screenOne(i, DEFAULT_PARAMS);
-    expect(r.skipped).toContain("수급 주체");
+    expect(r.passed).toBe(false);
+    expect(r.reasons[0]).toContain("장중 급등");
+  });
+
+  it("과거이력·공시·VI 를 안 주면 규칙이 건너뛴다", () => {
+    const i = toScreenInput(ranked(), "KOSPI", { open: 49_500, high: 51_500, low: 49_000, marketCap: 50_000 });
+    const r = screenOne(i, DEFAULT_PARAMS);
+    expect(r.skipped).toContain("과거 이력");
+    expect(r.skipped).toContain("악재 공시");
     expect(r.skipped).toContain("VI 발동");
     expect(r.passed).toBe(true);
   });
 
   it("마스터 제외 플래그를 전달한다", () => {
-    const i = toScreenInput(ranked(), "KOSPI", {}, true);
-    expect(screenOne(i, DEFAULT_PARAMS).passed).toBe(false);
+    expect(screenOne(toScreenInput(ranked(), "KOSPI", {}, true), DEFAULT_PARAMS).passed).toBe(false);
+  });
+
+  it("공시·과거이력을 채우면 규칙이 작동한다", () => {
+    const i = toScreenInput(ranked(), "KOSPI",
+      { open: 49_500, high: 51_500, low: 49_000, marketCap: 50_000,
+        disclosureTitles: ["주요사항보고서(유상증자결정)"], pastOutcomes: [0.01,0.01,0.01] });
+    expect(screenOne(i, DEFAULT_PARAMS).reasons[0]).toContain("악재");
   });
 
   it("하락 종목도 상승률 역산이 깨지지 않는다", () => {
@@ -71,12 +81,9 @@ describe("toScreenInput", () => {
 
 describe("실시간과 백테스트가 같은 규칙을 쓴다", () => {
   it("같은 지표면 같은 판정이 나온다", () => {
-    const live = toScreenInput(ranked(), "KOSPI", { high: 50_500, marketCap: 50_000, prevClose: 47_000 });
-    const backtest = {
-      ...live,
-      // 백테스트 어댑터가 만드는 모양과 동일
-      name: undefined,
-    };
+    const live = toScreenInput(ranked(), "KOSPI",
+      { open: 49_500, high: 51_500, low: 49_000, marketCap: 50_000, prevClose: 47_000 });
+    const backtest = { ...live, name: undefined };
     const a = screenOne(live, DEFAULT_PARAMS);
     const b = screenOne(backtest, DEFAULT_PARAMS);
     expect(a.passed).toBe(b.passed);

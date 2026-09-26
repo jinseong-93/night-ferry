@@ -1,28 +1,38 @@
 // 1차 수급 스크리닝 규칙. 순수 함수라 DB 없이 테스트됩니다.
 //
+// 기준값은 docs/DECISIONS.md D1 확정값이며, 2년 데이터로 검증하고
+// out-of-sample 을 통과했습니다. 근거는 docs/RESEARCH_NOTES.md.
+//
 // 규칙을 하나씩 나눠 둔 이유는 둘입니다.
 //  1. 탈락 사유를 종목별로 남겨야 합니다. 공개 웹의 "N개 → M개 → K개" 추림 과정과
-//     나중에 "어느 조건이 실제로 기여했는가"를 따지는 데 쓰입니다.
+//     "어느 조건이 실제로 기여했는가" 를 따지는 데 씁니다.
 //  2. 백테스트에서 조건을 하나씩 켜고 끄며 기여도를 잴 수 있어야 합니다.
 //
 // 데이터가 없는 규칙은 탈락시키지 않고 skipped 에 넣습니다.
 // 모르는 것을 근거로 종목을 떨어뜨리면 백테스트와 실전이 어긋납니다.
+import { classifyReason } from "@/modules/briefing/reason";
 import type { ScreenParams } from "@/modules/screener/params";
 import type { ScreenInput, ScreenMetrics, ScreenResult } from "@/modules/screener/types";
 
 export function computeMetrics(i: ScreenInput): ScreenMetrics {
+  const range = i.high - i.low;
+  const past = i.pastOutcomes ?? [];
   return {
     changeRate: i.prevClose > 0 ? i.close / i.prevClose - 1 : 0,
     volumeRatio: i.prevVolume > 0 ? i.volume / i.prevVolume : 0,
-    // 고가 대비 종가가 얼마나 빠졌는지. 0 이면 고가 마감입니다.
-    closeToHigh: i.high > 0 ? (i.high - i.close) / i.high : 1,
+    // 시가 대비 종가. 장중에 얼마나 올랐는지입니다. 음수면 음봉.
+    bodyRate: i.open > 0 ? i.close / i.open - 1 : 0,
+    // 저가~고가 중 종가 위치. 1 이면 고가 마감.
+    closePosition: range > 0 ? (i.close - i.low) / range : 1,
+    volatility: i.prevClose > 0 ? range / i.prevClose : 1,
     tradeValue: i.tradeValue,
-    tradeValueRank: i.tradeValueRank,
     marketCap: i.marketCap,
+    pastCount: past.length,
+    pastAvg: past.length > 0 ? past.reduce((a, b) => a + b, 0) / past.length : null,
   };
 }
 
-/** 개별 규칙. 통과면 null, 탈락이면 사유를 돌려줍니다. */
+/** 개별 규칙. 통과면 null, 탈락이면 사유, 데이터가 없으면 "skip". */
 type Rule = {
   name: string;
   check: (i: ScreenInput, m: ScreenMetrics, p: ScreenParams) => string | null | "skip";
@@ -46,23 +56,7 @@ const RULES: Rule[] = [
     },
   },
   {
-    name: "주가 상한",
-    // 100만원 규모에서 종목당 33만원으로 최소 3주를 확보하기 위한 조건입니다.
-    // 자금이 커지면 제거합니다.
-    check: (i, m, p) =>
-      i.close > p.maxPrice
-        ? `주가 ${i.close.toLocaleString()}원 > ${p.maxPrice.toLocaleString()}원`
-        : null,
-  },
-  {
-    name: "거래대금 순위",
-    check: (i, m, p) =>
-      m.tradeValueRank > p.maxTradeValueRank
-        ? `거래대금 순위 ${m.tradeValueRank}위 > ${p.maxTradeValueRank}위`
-        : null,
-  },
-  {
-    name: "거래대금 하한",
+    name: "거래대금",
     check: (i, m, p) =>
       m.tradeValue < p.minTradeValue
         ? `거래대금 ${Math.round(m.tradeValue / 1e8)}억 < ${Math.round(p.minTradeValue / 1e8)}억`
@@ -70,7 +64,8 @@ const RULES: Rule[] = [
   },
   {
     name: "상승률",
-    // 아래는 신호가 없고 위는 과열입니다.
+    // 아래는 신호가 없고, 위는 과열입니다. 상한가(+30%)는 여기서 자연히 걸러집니다.
+    // 상한가는 매도 물량이 없어 시간외 종가에 살 수가 없습니다.
     check: (i, m, p) => {
       if (m.changeRate < p.minChangeRate) return `상승률 ${pct(m.changeRate)} < ${pct(p.minChangeRate)}`;
       if (m.changeRate > p.maxChangeRate) return `상승률 ${pct(m.changeRate)} > ${pct(p.maxChangeRate)} (과열)`;
@@ -87,37 +82,62 @@ const RULES: Rule[] = [
     },
   },
   {
-    name: "고가 근처 마감",
-    // 장 막판까지 강했는지 봅니다.
-    check: (i, m, p) =>
-      m.closeToHigh > p.maxCloseToHigh
-        ? `고가 대비 -${pct(m.closeToHigh)} (기준 -${pct(p.maxCloseToHigh)} 이내)`
-        : null,
-  },
-  {
-    name: "상한가 제외",
-    // 상한가는 다음 날 되돌림이 크고 시간외 매수도 어렵습니다.
-    // 국내 가격제한폭이 ±30% 이므로 29.5% 이상이면 상한가로 봅니다.
-    check: (i, m) => (m.changeRate >= 0.295 ? "상한가 마감" : null),
-  },
-  {
-    name: "VI 발동",
-    check: (i) => {
-      if (i.hasVi === null || i.hasVi === undefined) return "skip";
-      return i.hasVi ? "당일 VI 발동" : null;
+    name: "과거 이력",
+    // 단일 기여도 1위입니다. 같은 종목이 과거 비슷한 상황에서 좋았는지 봅니다.
+    // 표본이 적은 종목(처음 보는 패턴)도 성과가 나빴으므로 함께 거릅니다.
+    check: (i, m, p) => {
+      if (i.pastOutcomes === undefined) return "skip";
+      if (m.pastCount < p.minPastCount) return `과거 표본 ${m.pastCount}회 < ${p.minPastCount}회`;
+      if (m.pastAvg === null || m.pastAvg <= p.minPastAvg) {
+        return `과거 평균 ${pct(m.pastAvg ?? 0)} ≤ ${pct(p.minPastAvg)}`;
+      }
+      return null;
     },
   },
   {
-    name: "수급 주체",
-    // 외국인 또는 기관 중 하나라도 순매수여야 합니다.
+    name: "양봉 약함",
+    // 장중에 이미 많이 오른 종목은 밤사이 남을 기대가 적고 되돌림이 큽니다.
+    // 갭으로 올라 장중엔 잠잠한 종목이 좋습니다.
     check: (i, m, p) => {
-      if (!p.requireNetBuying) return null;
-      const f = i.foreignNet;
-      const inst = i.institutionNet;
-      if ((f === null || f === undefined) && (inst === null || inst === undefined)) return "skip";
-      const net = (f ?? 0) + (inst ?? 0);
-      const anyPositive = (f ?? 0) > 0 || (inst ?? 0) > 0;
-      return anyPositive ? null : `외국인·기관 순매도 (합계 ${Math.round(net / 1e8)}억)`;
+      if (i.open <= 0) return "skip";
+      return m.bodyRate > p.maxBodyRate
+        ? `시가 대비 ${pct(m.bodyRate)} > ${pct(p.maxBodyRate)} (장중 급등)`
+        : null;
+    },
+  },
+  {
+    name: "종가 상단 아님",
+    // ⚠️ 브리프 3.2 는 "고가 근처 마감"을 좋게 봤지만 데이터는 정반대입니다.
+    //    고가권 마감 승률 41.1%, 저가권 51.0%. 조건을 뒤집었습니다.
+    check: (i, m, p) => {
+      if (i.high <= i.low) return "skip";
+      return m.closePosition >= p.maxClosePosition
+        ? `종가 위치 ${pct(m.closePosition)} ≥ ${pct(p.maxClosePosition)} (고가권 마감)`
+        : null;
+    },
+  },
+  {
+    name: "변동폭",
+    check: (i, m, p) =>
+      m.volatility >= p.maxVolatility
+        ? `당일 변동폭 ${pct(m.volatility)} ≥ ${pct(p.maxVolatility)}`
+        : null,
+  },
+  {
+    name: "악재 공시",
+    // 유상증자·CB·BW·감자·불성실공시 등. 평균 -0.445%, 승률 40% 입니다.
+    check: (i) => {
+      if (i.disclosureTitles === undefined) return "skip";
+      const r = classifyReason(i.disclosureTitles);
+      return r.kind === "악재" ? `악재 공시: ${r.labels.join(", ")}` : null;
+    },
+  },
+  {
+    name: "VI 발동",
+    // 과거 데이터가 없어 백테스트에서는 항상 건너뜁니다. 실시간에서만 작동합니다.
+    check: (i) => {
+      if (i.hasVi === null || i.hasVi === undefined) return "skip";
+      return i.hasVi ? "당일 VI 발동" : null;
     },
   },
 ];
@@ -142,10 +162,7 @@ export function screenOne(
   for (const rule of RULES) {
     if (disabled.has(rule.name)) continue;
     const r = rule.check(input, m, params);
-    if (r === "skip") {
-      skipped.push(rule.name);
-      continue;
-    }
+    if (r === "skip") { skipped.push(rule.name); continue; }
     if (r !== null) {
       reasons.push(r);
       if (!opts.collectAll) break;
@@ -168,7 +185,34 @@ export function screenDay(
 export const RULE_NAMES = RULES.map((r) => r.name);
 
 /**
- * 거래대금 순위를 매겨 ScreenInput 에 채웁니다.
+ * 1차 기본 조건. "이 종목이 비슷한 상황이었나"를 정의합니다.
+ *
+ * 과거 이력 조건은 "같은 종목이 **비슷한 상황**에서 어땠나"를 봅니다.
+ * 그 "비슷한 상황"이 바로 이 조건들을 만족한 날입니다.
+ * 매일 모든 종목의 성과를 쌓으면 "그냥 이 종목 평균"이 되어 의미가 달라집니다.
+ */
+export const BASE_RULE_NAMES = [
+  "마스터 제외",
+  "시가총액",
+  "거래대금",
+  "상승률",
+  "거래량 급증",
+] as const;
+
+/** 기본 조건만으로 판정합니다. 과거 이력을 쌓을 대상인지 가릅니다. */
+export function passesBase(input: ScreenInput, params: ScreenParams): boolean {
+  const m = computeMetrics(input);
+  const base = new Set<string>(BASE_RULE_NAMES);
+  for (const rule of RULES) {
+    if (!base.has(rule.name)) continue;
+    const r = rule.check(input, m, params);
+    if (r !== null && r !== "skip") return false;
+  }
+  return true;
+}
+
+/**
+ * 거래대금 순위를 매깁니다. 지금 규칙에는 쓰지 않지만 기록용입니다.
  * 순위는 그날 전체를 봐야 정해지므로 개별 종목만으로는 계산할 수 없습니다.
  */
 export function assignTradeValueRank<T extends { tradeValue: number }>(
