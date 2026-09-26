@@ -1,4 +1,5 @@
 // 백테스트용 저장소. 종목 마스터와 일봉을 다룹니다.
+import type postgres from "postgres";
 import { db } from "@/lib/db";
 import type { Market } from "@/modules/backtest/cost";
 import type { Bar } from "@/modules/backtest/engine";
@@ -90,18 +91,18 @@ export async function loadBars(
 
   const last: string = range.b;
   for (let cursor: string = range.a; cursor <= last; ) {
-    // 한 달씩
+    // 한 달씩. 상한은 **배타적**입니다.
+    // 포함으로 두면 경계 날짜가 두 청크에 모두 들어가 그날 일봉이 두 번 쌓입니다.
     const d = new Date(`${cursor}T00:00:00Z`);
     d.setUTCMonth(d.getUTCMonth() + 1);
     const next = d.toISOString().slice(0, 10);
-    const chunkEnd: string = next > last ? last : next;
 
     const rows = opts.excludeByMaster
       ? await sql<BarRow[]>`
           select p.code, s.market, to_char(p.trade_day,'YYYY-MM-DD') as trade_day,
                  p.open, p.high, p.low, p.close, p.volume, p.trade_value
           from daily_prices p join stocks s on s.code = p.code
-          where p.trade_day >= ${cursor} and p.trade_day <= ${chunkEnd}
+          where p.trade_day >= ${cursor} and p.trade_day < ${next}
             and s.group_code = 'ST' and not s.is_preferred and not s.is_spac
             and not s.is_managed and not s.is_suspended and not s.is_liquidating
             and s.warn_level is null`
@@ -109,7 +110,7 @@ export async function loadBars(
           select p.code, s.market, to_char(p.trade_day,'YYYY-MM-DD') as trade_day,
                  p.open, p.high, p.low, p.close, p.volume, p.trade_value
           from daily_prices p join stocks s on s.code = p.code
-          where p.trade_day >= ${cursor} and p.trade_day <= ${chunkEnd}
+          where p.trade_day >= ${cursor} and p.trade_day < ${next}
             and s.group_code = 'ST' and not s.is_preferred and not s.is_spac`;
 
     for (const r of rows) {
@@ -123,7 +124,7 @@ export async function loadBars(
       else barsByDay.set(r.trade_day, [bar]);
     }
 
-    if (chunkEnd === last) break;
+    if (next > last) break;
     cursor = next;
   }
 
@@ -142,6 +143,19 @@ type BarRow = {
   trade_value: string | number;
 };
 
+/**
+ * D1 하드 제외 조건의 **유일한 정의**입니다.
+ *
+ * 백테스트와 실시간이 같은 식을 써야 합니다. 두 벌로 두면 한쪽만 고쳐져
+ * 백테스트가 전략을 검증하지 못합니다. 실제로 실시간 쪽에 존재하지도 않는
+ * 컬럼(is_alert·is_warning·is_liquidation)을 쓴 쿼리가 들어간 적이 있습니다.
+ */
+export function masterExcluded(sql: postgres.Sql) {
+  return sql`(group_code <> 'ST' or is_preferred or is_spac or is_managed
+              or is_suspended or is_liquidating or warn_level is not null
+              or is_unfaithful)`;
+}
+
 /** 스크리닝에 필요한 종목 메타. 시총과 마스터 제외 여부입니다. */
 export async function loadStockMeta(): Promise<Map<string, StockMeta>> {
   const sql = db();
@@ -150,10 +164,7 @@ export async function loadStockMeta(): Promise<Map<string, StockMeta>> {
     market_cap: string | number | null;
     excluded: boolean;
   }[]>`
-    select code, market_cap,
-           (group_code <> 'ST' or is_preferred or is_spac or is_managed
-            or is_suspended or is_liquidating or warn_level is not null
-            or is_unfaithful) as excluded
+    select code, market_cap, ${masterExcluded(sql)} as excluded
     from stocks
   `;
   return new Map(

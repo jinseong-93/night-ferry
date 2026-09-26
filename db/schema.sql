@@ -164,6 +164,13 @@ create table if not exists next_day_outcome (
   unique (krx_day, symbol)
 );
 create index if not exists next_day_outcome_krx_day_idx on next_day_outcome (krx_day desc);
+-- 과거 이력 규칙이 읽는 값. 비용을 뺀 순수익입니다.
+--
+-- 총수익이 아니라 순수익이어야 합니다. D1 의 "과거 평균 +0.5% 이상" 기준값이
+-- 백테스트에서 순수익으로 보정된 값이라, 총수익과 비교하면 왕복 비용(약 0.23%p)
+-- 만큼 규칙이 느슨해집니다.
+alter table next_day_outcome add column if not exists net_return numeric;
+create index if not exists next_day_outcome_symbol_idx on next_day_outcome (symbol);
 
 -- ── 백테스트 (로드맵 2단계) ─────────────────────────────────────────────
 

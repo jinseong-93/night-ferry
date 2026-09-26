@@ -11,8 +11,10 @@
 // 승률이 백테스트(63%)가 아니라 1차만 돌린 수준(47%)으로 떨어집니다.
 import { db } from "@/lib/db";
 import type { Market } from "@/modules/backtest/cost";
+import { masterExcluded } from "@/modules/backtest/store";
 import { loadDisclosureTitles } from "@/modules/briefing";
 import { fetchDayQuote, fetchTradeValueRank, toScreenInput, type RankedStock } from "@/modules/screener/kisAdapter";
+import { loadPastOutcomes } from "@/modules/screener/outcomes";
 import { loadParams, type ScreenParams } from "@/modules/screener/params";
 import { assignTradeValueRank, passesBase, screenOne } from "@/modules/screener/rules";
 import { saveCandidates } from "@/modules/screener/store";
@@ -40,44 +42,18 @@ export type LiveScreenResult = {
 
 type StockRow = { code: string; name: string; market: string; excluded: boolean };
 
-/** stocks 마스터에서 시장 구분과 하드 제외 여부를 읽습니다. */
+/**
+ * stocks 마스터에서 시장 구분과 하드 제외 여부를 읽습니다.
+ * 제외 식은 백테스트와 공유합니다(masterExcluded). 두 벌로 두면 어긋납니다.
+ */
 async function loadMaster(codes: readonly string[]): Promise<Map<string, StockRow>> {
   if (codes.length === 0) return new Map();
   const sql = db();
   const rows = await sql<StockRow[]>`
-    select code, name, market,
-           (group_code <> 'ST' or is_preferred or is_spac or is_managed
-            or is_alert or is_warning or is_suspended or is_liquidation) as excluded
+    select code, name, market, ${masterExcluded(sql)} as excluded
     from stocks where code in ${sql([...codes])}
   `;
   return new Map(rows.map((r) => [r.code, r]));
-}
-
-/**
- * 종목별 과거 유사 상황 성과.
- * 백테스트에서는 그 시점까지 쌓인 값을 넣었습니다. 실시간은 next_day_outcome 을 읽습니다.
- *
- * ⚠️ 이 표는 운영을 시작해야 쌓입니다. 처음에는 비어 있어 "과거 이력" 규칙이
- *    건너뛰어집니다(규칙이 막는 게 아니라 판정을 포기합니다). 승률이 백테스트보다
- *    낮게 나오는 초기 구간이 생깁니다. docs/DECISIONS.md D1 참고.
- */
-async function loadPastOutcomes(codes: readonly string[]): Promise<Map<string, number[]>> {
-  if (codes.length === 0) return new Map();
-  const sql = db();
-  const rows = await sql<{ symbol: string; ret: number }[]>`
-    select symbol, (open_price - close_price) / close_price as ret
-    from next_day_outcome
-    where symbol in ${sql([...codes])}
-      and close_price > 0 and open_price is not null
-    order by krx_day
-  `;
-  const map = new Map<string, number[]>();
-  for (const r of rows) {
-    const list = map.get(r.symbol);
-    if (list) list.push(Number(r.ret));
-    else map.set(r.symbol, [Number(r.ret)]);
-  }
-  return map;
 }
 
 const marketOf = (v: string | undefined): Market => (v === "KOSPI" ? "KOSPI" : "KOSDAQ");
