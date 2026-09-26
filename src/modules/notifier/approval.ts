@@ -13,7 +13,12 @@ export type Candidate = {
   name: string;
   close: number;
   market: Market;
+  /** 정량 지표 요약. 항상 있습니다. */
   reason: string;
+  /** LLM 이 정리한 상승 사유 한 줄. 분석 전이거나 실패하면 없습니다. */
+  why?: string;
+  /** 하룻밤 보유에 불리한 재료. 있으면 메시지에 경고로 붙습니다. */
+  warn?: string;
 };
 
 export type Approval = {

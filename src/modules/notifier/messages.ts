@@ -34,6 +34,9 @@ export function candidateMessage(opts: {
     const qty = Math.floor(opts.allocPerSlot / c.close);
     lines.push(`${i + 1}. ${c.name} (${c.symbol})`);
     lines.push(`   ${c.reason}`);
+    // 사유는 LLM 이 정리한 것입니다. 판단 재료일 뿐이고 승인은 본인이 합니다.
+    if (c.why) lines.push(`   💡 ${c.why}`);
+    if (c.warn) lines.push(`   ⚠️ ${c.warn}`);
     lines.push(`   ${won(c.close)} × ${qty}주 = 약 ${won(qty * c.close)}`);
     lines.push("");
   });

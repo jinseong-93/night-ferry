@@ -54,6 +54,32 @@ describe("candidateMessage", () => {
     const { text } = candidateMessage({ ...base, candidates: [cand("A", "테스트(우)*", 1000)] });
     expect(text).toContain("테스트(우)*");
   });
+  it("사유와 경고를 함께 싣습니다", () => {
+    const { text } = candidateMessage({
+      candidates: [{
+        symbol: "005930", name: "삼성전자", close: 70000, market: "KOSPI",
+        reason: "+5.2% · 거래대금 320억",
+        why: "수주·계약 · 확신 높음 — 대형 공급계약을 공시했습니다.",
+        warn: "유상증자 결정",
+      }],
+      allocPerSlot: 500_000,
+    });
+    expect(text).toContain("💡 수주·계약 · 확신 높음");
+    expect(text).toContain("⚠️ 유상증자 결정");
+  });
+
+  it("사유가 없으면 그 줄을 넣지 않습니다", () => {
+    const { text } = candidateMessage({
+      candidates: [{
+        symbol: "005930", name: "삼성전자", close: 70000, market: "KOSPI",
+        reason: "+5.2%",
+      }],
+      allocPerSlot: 500_000,
+    });
+    expect(text).not.toContain("💡");
+    expect(text).not.toContain("⚠️");
+  });
+
 });
 
 describe("decidedMessage", () => {

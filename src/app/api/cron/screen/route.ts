@@ -7,7 +7,10 @@ import { requireCronSecret } from "@/app/api/cron/_auth";
 import { getConfig } from "@/lib/config";
 import { writeLog } from "@/lib/db";
 import { kstDate } from "@/lib/market";
-import { fetchDisclosures, loadDisclosureTitles, saveDisclosures } from "@/modules/briefing";
+import {
+  analyzeReason, fetchDisclosures, fetchNews, loadDisclosureTitles,
+  saveDisclosures, saveSelections, type Rationale,
+} from "@/modules/briefing";
 import { decidePause, loadCalendar, loadEvents, nextTradingDay, prevTradingDay, isTradingDay, syncCalendar } from "@/modules/calendar";
 import { candidateMessage, createApproval, errorMessage, noCandidateMessage, pausedMessage, sendMessage, setMessageId } from "@/modules/notifier";
 import { fetchDayQuote, runLiveScreen } from "@/modules/screener";
@@ -91,13 +94,54 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, fetched: r.fetched, detailed: r.detailed, passed: 0 });
     }
 
+    // 4단계 — 뉴스를 모아 LLM 으로 상승 사유를 정리합니다.
+    //
+    // 통과 종목에만 돌립니다(D7). 하루 1~2건이라 비용은 무시할 수준입니다.
+    // **자동 제외 게이트로 쓰지 않습니다.** 브리프 3.4 의 "이유 불명 제외"는
+    // D1 확정 조건에 들어 있지 않습니다 — 백테스트로 검증한 적이 없어서,
+    // 여기서 자동 제외하면 검증 안 된 조건을 몰래 추가하는 셈입니다.
+    // 사유는 메시지에 실어 본인이 판단합니다.
+    const rationales = new Map<string, Rationale>();
+    for (const c of r.passed) {
+      try {
+        const news = await fetchNews(c.name, today);
+        const m = r.results.find((x) => x.code === c.symbol)?.metrics;
+        rationales.set(c.symbol, await analyzeReason({
+          symbol: c.symbol,
+          name: c.name,
+          changeRate: m?.changeRate ?? 0,
+          tradeValue: m?.tradeValue ?? 0,
+          volumeRatio: m?.volumeRatio ?? 0,
+          disclosures: disclosures.get(c.symbol) ?? [],
+          news,
+        }));
+      } catch (e) {
+        // 사유를 못 구해도 후보는 보냅니다. LLM 장애가 매매를 막지 않습니다.
+        await writeLog("cron_screen", "error", `${c.symbol} 사유 분석 실패: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+
+    await saveSelections(today, r.passed.map((c) => ({
+      symbol: c.symbol, name: c.name, rationale: rationales.get(c.symbol) ?? null,
+    })));
+
+    const withWhy = r.passed.map((c) => {
+      const a = rationales.get(c.symbol);
+      if (!a) return { ...c, why: "사유 분석 없음" };
+      return {
+        ...c,
+        why: `${a.kind} · 확신 ${a.confidence}${a.durable ? "" : " · 단발 가능성"} — ${a.summary}`,
+        warn: a.negative ? a.negativeReason || "불리한 재료 있음" : undefined,
+      };
+    });
+
     // 승인 상태를 DB 에 먼저 저장합니다. 메시지가 먼저 가면 버튼을 눌렀을 때
     // 받을 상태가 없습니다.
-    await createApproval(today, r.passed.map((c) => ({ ...c })));
+    await createApproval(today, withWhy);
 
     const c = getConfig();
     const { text, buttons } = candidateMessage({
-      candidates: r.passed,
+      candidates: withWhy,
       allocPerSlot: c.maxOrderKrw,
       events: events.filter((e) => e.importance >= 2).map((e) => e.name),
     });
