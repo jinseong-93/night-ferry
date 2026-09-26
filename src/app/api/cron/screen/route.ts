@@ -7,9 +7,11 @@ import { requireCronSecret } from "@/app/api/cron/_auth";
 import { getConfig } from "@/lib/config";
 import { writeLog } from "@/lib/db";
 import { kstDate } from "@/lib/market";
-import { decidePause, loadCalendar, loadEvents, nextTradingDay, isTradingDay, syncCalendar } from "@/modules/calendar";
+import { fetchDisclosures, loadDisclosureTitles, saveDisclosures } from "@/modules/briefing";
+import { decidePause, loadCalendar, loadEvents, nextTradingDay, prevTradingDay, isTradingDay, syncCalendar } from "@/modules/calendar";
 import { candidateMessage, createApproval, errorMessage, noCandidateMessage, pausedMessage, sendMessage, setMessageId } from "@/modules/notifier";
-import { runLiveScreen } from "@/modules/screener";
+import { fetchDayQuote, runLiveScreen } from "@/modules/screener";
+import { fillOpens, recordScreenDay } from "@/modules/screener/outcomes";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // 상세 조회가 종목당 0.25초씩 듭니다.
@@ -30,6 +32,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, skipped: "휴장일" });
     }
 
+    // 직전 거래일 이력의 시가를 오늘 값으로 채웁니다.
+    //
+    // D4 쉼 판정보다 **먼저** 합니다. 쉬는 날에 건너뛰면 그 행들은
+    // 영영 시가가 안 채워져 이력에서 조용히 빠집니다.
+    const back = await loadCalendar(kstDate(new Date(Date.now() - 21 * 86_400_000)), today);
+    const prevDay = prevTradingDay(today, back);
+    if (prevDay) {
+      const f = await fillOpens(
+        prevDay,
+        () => "KOSDAQ", // 세율은 양 시장이 같습니다(각 0.20%). 순수익 계산에 차이가 없습니다.
+        async (code) => (await fetchDayQuote(code)).open,
+      );
+      await writeLog("cron_screen", "done", `${prevDay} 이력 시가 ${f.filled}/${f.pending}건 채움`);
+    }
+
     // D4 — 밤사이 중요도 '상' 이벤트에 걸리면 아예 쉽니다.
     const wide = await loadCalendar(today, kstDate(new Date(Date.now() + 14 * 86_400_000)));
     const sellDay = nextTradingDay(today, wide);
@@ -41,7 +58,32 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, skipped: pause.reason });
     }
 
-    const r = await runLiveScreen({ krxDay: today });
+    // 당일 공시를 먼저 받습니다. 악재 규칙이 이걸 씁니다.
+    //
+    // 실패하면 그날은 쉽니다. 공시를 모르는 채로 사면 유상증자·CB 같은
+    // 악재가 붙은 종목을 그대로 사게 됩니다. 하루 거르는 편이 쌉니다.
+    //
+    // ⚠️ 15:32 시점에는 장 마감 후 제출분(16~18시)이 아직 없습니다.
+    //    백테스트는 그날 공시 전부를 보고 걸렀으므로 그만큼 유리했습니다.
+    //    이건 없앨 수 없는 차이입니다 — 살 때 알 수 없는 정보입니다.
+    let disclosures: ReadonlyMap<string, readonly string[]>;
+    try {
+      const list = await fetchDisclosures(today);
+      await saveDisclosures(list);
+      const byDay = await loadDisclosureTitles(today, today);
+      disclosures = byDay.get(today) ?? new Map();
+      await writeLog("cron_screen", "done", `공시 ${list.length}건 수집`);
+    } catch (e) {
+      const why = `공시 수집 실패: ${e instanceof Error ? e.message : String(e)}`;
+      await sendMessage(pausedMessage(why));
+      await writeLog("cron_screen", "skipped", why);
+      return NextResponse.json({ ok: true, skipped: why });
+    }
+
+    const r = await runLiveScreen({ krxDay: today, disclosures });
+
+    // 오늘 기본 조건 통과분을 이력에 올려둡니다. 시가는 내일 채웁니다.
+    await recordScreenDay(today, r.basePassers);
 
     if (r.passed.length === 0) {
       await sendMessage(noCandidateMessage(`${r.fetched}종목 중 1차 ${r.detailed}건, 최종 0건`));

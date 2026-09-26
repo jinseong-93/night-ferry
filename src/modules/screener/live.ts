@@ -12,7 +12,6 @@
 import { db } from "@/lib/db";
 import type { Market } from "@/modules/backtest/cost";
 import { masterExcluded } from "@/modules/backtest/store";
-import { loadDisclosureTitles } from "@/modules/briefing";
 import { fetchDayQuote, fetchTradeValueRank, toScreenInput, type RankedStock } from "@/modules/screener/kisAdapter";
 import { loadPastOutcomes } from "@/modules/screener/outcomes";
 import { loadParams, type ScreenParams } from "@/modules/screener/params";
@@ -38,6 +37,11 @@ export type LiveScreenResult = {
   detailed: number;
   passed: LiveCandidate[];
   results: ScreenResult[];
+  /**
+   * 기본 조건(passesBase)을 통과한 전부. 상세 조회 상한과 무관합니다.
+   * 과거 이력 표에 쌓는 대상이며, 백테스트와 같은 정의여야 합니다.
+   */
+  basePassers: { symbol: string; market: Market; close: number }[];
 };
 
 type StockRow = { code: string; name: string; market: string; excluded: boolean };
@@ -80,6 +84,14 @@ function describe(r: ScreenResult, s: RankedStock): string {
  */
 export async function runLiveScreen(opts: {
   krxDay: string;
+  /**
+   * 그날 종목별 공시 제목.
+   *
+   * `null` 은 "공시를 확인하지 못했다"이고 악재 규칙이 건너뜁니다.
+   * 빈 Map 은 "확인했고 공시가 없다"입니다. 둘을 구분해야 합니다 —
+   * 확인 못 한 것을 "없음"으로 처리하면 악재 종목을 그냥 삽니다.
+   */
+  disclosures: ReadonlyMap<string, readonly string[]> | null;
   params?: ScreenParams;
 }): Promise<LiveScreenResult> {
   const params = opts.params ?? (await loadParams());
@@ -104,11 +116,7 @@ export async function runLiveScreen(opts: {
 
   // ── 2차: 살아남은 종목만 상세 조회 ──
   const codes = targets.map((t) => t.code);
-  const [titles, past] = await Promise.all([
-    loadDisclosureTitles(opts.krxDay, opts.krxDay),
-    loadPastOutcomes(codes),
-  ]);
-  const todayTitles = titles.get(opts.krxDay);
+  const past = await loadPastOutcomes(codes);
 
   const results: ScreenResult[] = [];
   const passed: LiveCandidate[] = [];
@@ -130,7 +138,9 @@ export async function runLiveScreen(opts: {
       low: quote.low,
       prevClose: quote.prevClose,
       marketCap: quote.marketCap,
-      disclosureTitles: todayTitles?.get(s.code),
+      // 공시를 확인했는데 이 종목 것이 없으면 빈 배열입니다.
+      // undefined 로 넘기면 규칙이 "모른다"로 보고 건너뜁니다.
+      disclosureTitles: opts.disclosures ? (opts.disclosures.get(s.code) ?? []) : undefined,
       pastOutcomes: past.get(s.code),
     }, meta?.excluded ?? true);
 
@@ -149,5 +159,15 @@ export async function runLiveScreen(opts: {
 
   await saveCandidates(opts.krxDay, results, new Map(ranked.map((r) => [r.code, r.name])));
 
-  return { fetched: ranked.length, detailed: targets.length, passed, results };
+  return {
+    fetched: ranked.length,
+    detailed: targets.length,
+    passed,
+    results,
+    basePassers: base.map((s2) => ({
+      symbol: s2.code,
+      market: marketOf(master.get(s2.code)?.market),
+      close: s2.close,
+    })),
+  };
 }

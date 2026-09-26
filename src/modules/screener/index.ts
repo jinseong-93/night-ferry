@@ -19,6 +19,14 @@ export {
   type ScreenOptions,
 } from "@/modules/screener/rules";
 export {
+  fillOpens,
+  loadPastOutcomes,
+  pendingOutcomes,
+  recordScreenDay,
+  saveOutcomes,
+  type OutcomeRow,
+} from "@/modules/screener/outcomes";
+export {
   runLiveScreen,
   type LiveCandidate,
   type LiveScreenResult,
