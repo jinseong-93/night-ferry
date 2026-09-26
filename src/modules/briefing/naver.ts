@@ -74,6 +74,10 @@ export function toKstDay(pubDate: string): string | null {
  *
  * 최신순으로 받아 당일 것만 남깁니다. 전날 기사가 섞이면 "오늘 오른 이유"가
  * 아니라 "어제 있었던 일"을 근거로 삼게 됩니다.
+ *
+ * 그래서 **오늘이 아닌 날짜로 부르면 보통 0건입니다.** 최신 30건 안에
+ * 과거 기사가 남아 있을 리 없기 때문입니다. 운영 경로는 항상 당일이라
+ * 문제가 없지만, 과거 날짜로 시험하면 "수집이 안 된다"로 오해하기 쉽습니다.
  */
 export async function fetchNews(
   name: string,
