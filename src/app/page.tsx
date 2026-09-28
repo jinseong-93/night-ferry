@@ -28,6 +28,10 @@ export default async function Home() {
         </div>
       </div>
 
+      <p className="small" style={{ marginTop: 16 }}>
+        <Link href="/rules">규칙이 어떻게 바뀌어 왔는지 보기 →</Link>
+      </p>
+
       <h2>어떻게 검증했나</h2>
       <div className="card">
         <ul className="bars">
