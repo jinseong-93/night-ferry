@@ -15,16 +15,14 @@
 | 문서 | 내용 | 갱신 시점 |
 |---|---|---|
 | `README.md` | 저장소 첫인상. 구조 다이어그램·검증 요약·문서 지도 | 구조나 상태가 바뀔 때 |
-| `docs/PROJECT_BRIEF.md` | 원본 기획. 전략·조사·시스템 설계·로드맵 | 큰 방향이 바뀔 때 |
-| `docs/PROJECT_SUMMARY.md` | 요약 + 인프라 제안 + 결정 현황 | 결정이 추가될 때 |
+| `docs/PROJECT_BRIEF.md` | **원본 기획(2026-09-23).** 일부 조건은 이후 데이터가 반박했습니다 | 손대지 않습니다 |
 | `docs/STRATEGY.md` | **전략 해설.** 종목 선정 방법·쉬는 이유·검증·한계를 한 번에 | 전략이 바뀔 때 |
-| `docs/DECISIONS.md` | 미결정 항목 9개의 v0 값과 근거 (D1~D9) | 백테스트로 값이 바뀔 때 |
+| `docs/DECISIONS.md` | 결정 9개(D1~D9)와 근거. 전부 확정됨 | 백테스트로 값이 바뀔 때 |
 | `docs/SETUP_API_KEYS.md` | API 키 발급 절차 | 발급 절차가 바뀔 때 |
 | `docs/DEPLOY.md` | 배포·웹훅·스케줄러 설정과 실전 전환 절차 | 배포 방식이 바뀔 때 |
 | `docs/reference/kis-api-map.md` | 로드맵 단계별로 어떤 KIS API를 쓰는지 | 새 API를 쓰게 될 때 |
 | `docs/BACKTEST_RESULT.md` | 2단계 백테스트 결과 | 새 검증을 할 때 |
 | `docs/RESEARCH_NOTES.md` | 종가매매 주장을 데이터로 시험한 기록 | 새 가설을 시험할 때 |
-| `docs/reference/kis-autotrader.md` | 구코드에서 가져올 패턴 발췌 | 옮기고 나면 불필요 |
 | `docs/troubleshooting/` | 막혔다 푼 이야기 (포트폴리오 글감) | 해결 즉시 |
 | `DEVLOG.md` | 개발 일지 | **커밋마다** |
 
@@ -40,17 +38,17 @@
 
 ### 현재 상태
 
-진행 순서는 `docs/PROJECT_BRIEF.md` 10장 로드맵을 따릅니다. **배포 완료 — `https://night-ferry-alpha.vercel.app` 에서 돌고 있습니다. `DRY_RUN=true` 로 잠겨 있습니다.**
+**실전 운영 시작 단계입니다.** `https://night-ferry-alpha.vercel.app` 에서 돌고 있고,
+**잠금이 풀려 있습니다** (`DRY_RUN=false`, `ALLOW_REAL_TRADING=yes`, 예수금 50만원).
 
-- 0단계 — lib 기반(config·db·market·kis/client·broker), DB 스키마 11개 테이블
-- 2단계 (진행 중) — 비용 모델, 종목 마스터, 일봉 수집기, 백테스트 엔진. **일봉 수집 진행 중**
-- 3단계 — screener 완료. D1 확정 조건 반영. **KIS 실시간 어댑터는 미검증**
-- 5단계 — notifier 완료. 텔레그램 발송·승인 버튼·명령. 실제 발송 확인됨
-- 6단계 (부분) — trading 엔진 완료(매수·청산 사이클, 안전장치). **실서버 주문 미검증**
-- 1단계 — 거래일 판정 + 경제 이벤트 완료. 서머타임 변환, `affected_krx_day`, D4 판정(동시만기 포함), 2026년 시드 10건, 추적 기업 25개. **DART 실적 배치와 미국 실적 배치는 API 키가 없어 미착수**
-- 6단계 (배포) — API 라우트 5개 + Vercel 배포 + cron-job.org 스케줄러 3건 등록 완료. 웹훅·인증·휴장일 게이트 전부 실제 호출로 검증됨. **거래일 경로는 미검증 — 첫 거래일에 `DRY_RUN=true` 로 확인해야 합니다**
+로드맵 0~7단계가 코드로 완료됐습니다. 단계별 이력은 `checklist.md`, 결정 근거는
+`docs/DECISIONS.md`, 무엇을 왜 했는지는 `DEVLOG.md` 에 있습니다.
 
-4단계 briefing(뉴스 + LLM)과 7단계 공개 웹이 아직 없습니다. `ANTHROPIC_API_KEY` 와 `NAVER_*` 는 4단계용이라 Vercel 에 넣지 않았습니다.
+| 단계 | 상태 |
+|---|---|
+| 0 기반 · 1 calendar · 2 백테스트 · 3 screener · 4 briefing · 5 notifier · 7 공개 웹 | ✅ |
+| 6 trading | ⚠️ 엔진·배포 완료. **실주문 미검증** |
+| 8 실전 운영 | 🔵 2026-09-29 첫 실매수 예정 |
 
 #### 규칙 11개 중 지금 실제로 작동하는 것
 
@@ -75,8 +73,8 @@
 
 배포별 URL 과 브랜치 URL 은 Deployment Protection 으로 막혀 있습니다. 외부에서 부르는 것은 전부 프로덕션 도메인을 씁니다.
 
-구코드는 `reference/kis-autotrader/`에 있고 `.gitignore`로 저장소에서 제외했습니다.
-**그 폴더를 직접 읽지 말고 `docs/reference/kis-autotrader.md`를 보세요.** 가져올 패턴과 고쳐야 할 점을 발췌해 두었습니다.
+구코드(`reference/kis-autotrader/`)에서 가져올 것은 다 옮겼습니다. 발췌 문서도 지웠습니다.
+로컬에 폴더가 남아 있다면 지워도 됩니다 — `.gitignore` 대상이라 저장소에는 없습니다.
 
 #### 환경변수를 다룰 때
 
@@ -84,8 +82,8 @@
 
 #### 지금 막혀 있는 것
 
-- **거래일 달력이 KIS 실서버에서 검증되지 않았습니다.** 순수 로직은 테스트 22개로 덮었지만, `chk-holiday` 응답을 실제로 받아본 적은 없습니다. 계좌가 생기면 `npm run calendar:sync` 로 먼저 확인하세요.
 - **`krx_calendar`가 비어 있으면 모든 날이 `unknown`이고 거래가 일어나지 않습니다.** 이건 버그가 아니라 의도된 안전 기본값입니다.
+- **경제 이벤트 커버리지가 2026-12-10 까지입니다.** 그 뒤로는 매수가 멈춥니다. 조용히 멈추지 않고 텔레그램으로 알립니다. 12월 전에 2027년 매크로 일정을 넣어야 합니다.
 
 #### 거래일 판정 사용법
 
@@ -118,7 +116,7 @@ if (decision.pause) { /* 텔레그램으로 이유를 알리고 매수하지 않
 
 #### ⚠️ 첫 실전 주문 전에 확인할 것
 
-- **`ORD_DVSN` 시간외 종가 코드가 미확인입니다.** `src/lib/broker/kis.ts` 의 `ORD_DVSN.시간외종가` 가 `"06"` 으로 되어 있는데 근거가 없습니다. 2026-09-14 제도 변경 후 값을 공식 문서로 확인하지 못했습니다. 환경변수 `KIS_ORD_DVSN_CLOSE` 로 덮어쓸 수 있습니다. **1주짜리 시험 주문으로 확정하고 `docs/troubleshooting/` 에 기록하세요.**
+- **`ORD_DVSN` 시간외 종가 코드가 미확인입니다.** `src/lib/broker/kis.ts` 의 `ORD_DVSN.시간외종가` 가 `"06"` 으로 되어 있는데 근거가 없습니다. 환경변수 `KIS_ORD_DVSN_CLOSE` 로 덮어쓸 수 있습니다. **첫 매수 뒤 HTS 에서 체결 구간·가격을 확인해 확정하고 `docs/troubleshooting/` 에 기록하세요.** `npm run order:test -- <종목코드> --send` 로 1주만 따로 시험할 수도 있습니다.
 - **`EXCG_ID_DVSN_CD`(`KRX`)** 는 이미 넣었습니다. 빠뜨리면 주문이 실패합니다.
 - **매도는 시장가(`01`)로 08:30~09:00 에 냅니다.** 동시호가에 들어가 시초가에 체결됩니다. 09:00 이후에 내면 늦습니다(D2).
 
@@ -130,14 +128,14 @@ if (decision.pause) { /* 텔레그램으로 이유를 알리고 매수하지 않
 |---|---|---|
 | 언어 | TypeScript (strict) | |
 | 프레임워크 | Next.js 16 (App Router) + React 19 | 15 → 16 업그레이드 근거는 `context-notes.md` |
-| DB | Neon Postgres (`@neondatabase/serverless`) | |
+| DB | Supabase Postgres (`postgres.js`, Transaction pooler 6543) | |
 | 호스팅 | Vercel (Hobby), 리전 `icn1` | |
 | LLM | Anthropic API — `claude-opus-5` | 사유 분석 전용. `DECISIONS.md` D7 |
 | 테스트 | Vitest | Next 프로젝트 표준 조합, 설정 부담이 적음 |
 | 린트 | oxlint | |
 | 시크릿 검사 | gitleaks (커밋 전) | 저장소 공개 예정 |
 | 패키지 매니저 | npm | |
-| 정확한 시각 트리거 | _(미정 — `DECISIONS.md` D8)_ | 개발 중엔 수동 호출 |
+| 정확한 시각 트리거 | cron-job.org (D8) — Vercel Cron 은 Hobby 에서 2개·하루 1회 제한 |
 
 ### 외부 API
 
@@ -151,8 +149,6 @@ if (decision.pause) { /* 텔레그램으로 이유를 알리고 매수하지 않
 ---
 
 ## ⌨️ 필수 커맨드
-
-_(프로젝트 스캐폴딩 후 확정. 아래는 예정값.)_
 
 - 설치:      `npm install`
 - 개발 서버:  `npm run dev`
@@ -217,7 +213,7 @@ KIS_ACCOUNT_NO=           # 앞 8자리
 KIS_ACCOUNT_PRODUCT=01    # 뒤 2자리
 
 # 인프라
-DATABASE_URL=             # Neon
+DATABASE_URL=             # Supabase Transaction pooler (6543)
 CRON_SECRET=              # Cron 엔드포인트 Bearer 인증
 
 # 텔레그램

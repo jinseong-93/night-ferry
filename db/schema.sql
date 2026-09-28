@@ -111,16 +111,6 @@ create table if not exists tracked_companies (
 
 -- ── 일일 기록 ───────────────────────────────────────────────────────────
 
--- 날짜별 시장 브리핑
-create table if not exists daily_briefs (
-  krx_day    date primary key,
-  kr_summary text,
-  us_summary text,
-  events     jsonb,          -- 다음 날 영향 이벤트 요약
-  paused     boolean not null default false,  -- 중요 이벤트로 쉰 날인지 (D4)
-  pause_reason text,
-  created_at timestamptz not null default now()
-);
 
 -- 1차 후보 전체와 지표 스냅샷. 제외된 종목도 남깁니다.
 create table if not exists candidates (

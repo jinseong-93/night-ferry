@@ -10,6 +10,7 @@
 손대지 않은 뒤 1년으로 다시 확인했습니다.
 
 - 전략의 근거와 한계 → **[docs/STRATEGY.md](docs/STRATEGY.md)**
+- 규칙이 어떻게 바뀌어 왔나 → **[규칙 변천사](https://night-ferry-alpha.vercel.app/rules)**
 - 공개 기록 → https://night-ferry-alpha.vercel.app (읽기 전용)
 
 ---
@@ -174,18 +175,26 @@ npm run dev
 | [SETUP_API_KEYS.md](docs/SETUP_API_KEYS.md) | 키 발급 절차 |
 | [troubleshooting/](docs/troubleshooting/) | 막혔다 푼 이야기 |
 | [DEVLOG.md](DEVLOG.md) | 개발 일지 — 무엇을 / 왜 / 트레이드오프 |
+| [checklist.md](checklist.md) | 남은 일과 알려진 한계 |
+| [context-notes.md](context-notes.md) | 설계 결정과 그 이유 |
 
 ---
 
 ## 현재 상태
 
-로드맵 0~7단계가 코드로는 완료됐고 배포·검증까지 끝났습니다.
+로드맵 0~7단계가 완료됐고 **실전 소액 운영을 시작하는 단계**입니다.
+
+실시간 스크리닝은 2026-09-28 에 실제 시장 데이터로 검증했습니다
+(316종목 조회 → 1차 14 → 최종 0, 하락장이라 0건이 정상).
+그 과정에서 순위 API 가 30건만 준다는 것을 발견해 가격대 12구간 조회로 고쳤습니다
+([트러블슈팅](docs/troubleshooting/2026-09-28-거래량순위-30건-제한.md)).
+
 **아직 실거래로 검증되지 않은 것이 둘 있습니다.**
 
-- KIS 실시간 스크리닝 어댑터 — 작성일이 휴장일이라 실제 응답을 받아본 적이 없습니다
-- 시간외 종가 주문코드(`ORD_DVSN`) — 1주짜리 시험 주문으로 확정해야 합니다
+- 시간외 종가 주문코드(`ORD_DVSN`) — `"06"` 추정. 첫 매수 뒤 체결 구간으로 확정
+- 매도 사이클 — 포지션이 없어 한 번도 실제로 돌지 않았습니다
 
-그때까지 `DRY_RUN=true` 로 잠가 두고 주문 없이 기록만 남깁니다.
+남은 일과 알려진 한계는 [checklist.md](checklist.md) 에 있습니다.
 
 ---
 

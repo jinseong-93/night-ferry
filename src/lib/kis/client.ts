@@ -52,7 +52,7 @@ export function getRateLimitHits(): number {
  * KIS는 토큰 발급을 1분에 1회로 제한하고, 잦은 재발급에 제재가 있을 수 있습니다.
  * 서버리스는 인스턴스가 매번 새로 뜨므로 메모리 캐시로는 부족합니다.
  */
-export async function getAccessToken(): Promise<string> {
+async function getAccessToken(): Promise<string> {
   const c = getConfig();
   const sql = db();
   const rows = await sql<{ access_token: string; expires_at: string }[]>`
