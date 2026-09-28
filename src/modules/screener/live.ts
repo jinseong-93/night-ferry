@@ -19,8 +19,18 @@ import { assignTradeValueRank, passesBase, screenOne } from "@/modules/screener/
 import { saveCandidates } from "@/modules/screener/store";
 import type { ScreenResult } from "@/modules/screener/types";
 
-/** 2단계 조회 상한. 1차를 통과한 종목이 이보다 많으면 거래대금 순으로 자릅니다. */
-const MAX_DETAIL_CALLS = 40;
+/**
+ * 2단계 조회 상한. 1차를 통과한 종목이 이보다 많으면 거래대금 순으로 자릅니다.
+ *
+ * 처음에 40 으로 뒀는데 2년치로 재 보니 **485일 중 225일(46%)에서 잘렸습니다.**
+ * 1차 통과가 하루 평균 42.4개, 상위 1% 날은 106개, 최대 153개입니다.
+ * 게다가 자르는 기준이 거래대금인데 후보의 거래대금 순위 중앙값이 125위라
+ * **잘리는 쪽에 후보가 몰립니다.**
+ *
+ * 160 이면 2년 중 잘리는 날이 없습니다. 호출 비용은 160회 × 250ms = 약 40초로
+ * 라우트 제한(300초) 안에 넉넉히 들어옵니다.
+ */
+const MAX_DETAIL_CALLS = 160;
 
 export type LiveCandidate = {
   symbol: string;

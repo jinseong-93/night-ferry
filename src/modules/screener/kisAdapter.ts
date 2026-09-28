@@ -5,11 +5,11 @@
 //    docs/troubleshooting/ 에 남기세요.
 //
 // 두 단계로 나눠 부릅니다.
-//   1. 거래량순위(volume-rank) 1회 — 순위·현재가·상승률·거래량·거래대금
-//   2. 살아남은 종목만 현재가 조회 — 고가
+//   1. 거래량순위(volume-rank) 12회 — 가격대별로 나눠 부릅니다(PRICE_BANDS)
+//   2. 1차를 통과한 종목만 현재가 조회 — 시가·고가·저가
 //
-// volume-rank 응답에 고가가 없어서 2단계가 필요합니다. 1차에서 200개를
-// 20~50개로 줄인 뒤 부르므로 호출 수가 크게 줄어듭니다.
+// 1단계를 여러 번 부르는 이유는 이 API 가 **한 번에 30건만** 주기 때문입니다.
+// 2단계가 따로 필요한 이유는 순위 응답에 시가·고가·저가가 없기 때문입니다.
 import { kisRequest } from "@/lib/kis/client";
 import type { Market } from "@/modules/backtest/cost";
 import type { ScreenInput } from "@/modules/screener/types";
@@ -70,44 +70,94 @@ export type RankedStock = {
 };
 
 /**
- * 거래대금 순위 상위 종목을 받습니다.
+ * 가격대 구간. 순위 조회를 이 구간별로 나눠 부릅니다.
  *
- * 가격 범위는 걸지 않습니다. D1 에서 주가 상한 조건을 뺐습니다
- * (자금 규모 제약이었고 자리 수를 2개로 줄여 필요가 없어졌습니다).
+ * **거래량순위 API 는 한 번에 30건만 줍니다.** 200건을 준다고 잘못 알고 있었습니다.
+ * 상위 30개만 보면 우리 후보의 84% 를 놓칩니다 — 2년치로 재 보니 후보의
+ * 거래대금 순위 중앙값이 125위였습니다. 하루 1.4건이 0.22건이 됩니다.
+ *
+ * 가격 범위(FID_INPUT_PRICE_1/2)로 구간을 쪼개면 구간마다 상위 30개를 받습니다.
+ * 구간 경계는 실측으로 정했습니다. **각 구간의 30번째 거래대금이 D1 하한(100억)
+ * 아래로 내려가야** 그 구간을 전량 본 것입니다. 2026-09-28 기준 12구간에서
+ * 포화 구간이 0 이고 거래대금 100억 이상을 전량 잡았습니다.
+ *
+ * 종목 수가 늘어 특정 구간이 다시 포화되면(30건이면서 하한이 100억 이상) 쪼개세요.
+ */
+const PRICE_BANDS: readonly (readonly [string, string])[] = [
+  ["0", "5000"],
+  ["5000", "10000"],
+  ["10000", "20000"],
+  ["20000", "30000"],
+  ["30000", "50000"],
+  ["50000", "80000"],
+  ["80000", "120000"],
+  ["120000", "150000"],
+  ["150000", "200000"],
+  ["200000", "280000"],
+  ["280000", "400000"],
+  ["400000", "0"], // 0 은 상한 없음
+];
+
+/**
+ * 거래대금 순위 종목을 받습니다. 가격대별로 나눠 12회 부릅니다.
+ *
+ * D1 의 거래대금 하한(100억) 이상을 전량 보는 것이 목표입니다.
+ * 한 번만 부르면 상위 30개뿐이라 후보의 84% 를 놓칩니다.
  */
 export async function fetchTradeValueRank(): Promise<RankedStock[]> {
-  const res = await kisRequest<RankResponse>({
-    method: "GET",
-    path: RANK_PATH,
-    trId: RANK_TR,
-    query: {
-      FID_COND_MRKT_DIV_CODE: "UN", // KOSPI+KOSDAQ 통합
-      FID_COND_SCR_DIV_CODE: "20171",
-      FID_INPUT_ISCD: "0000", // 전체
-      FID_DIV_CLS_CODE: "1", // 보통주만
-      FID_BLNG_CLS_CODE: "3", // 거래금액순
-      FID_TRGT_CLS_CODE: "111111111",
-      FID_TRGT_EXLS_CLS_CODE: EXCLUDE_ALL,
-      FID_INPUT_PRICE_1: "",
-      FID_INPUT_PRICE_2: "",
-      FID_VOL_CNT: "",
-      FID_INPUT_DATE_1: "",
-    },
-  });
+  const byCode = new Map<string, RankedStock>();
 
-  return (res.body.output ?? [])
-    .filter((r) => r.mksc_shrn_iscd)
-    .map((r) => ({
-      code: r.mksc_shrn_iscd!,
-      name: r.hts_kor_isnm ?? "",
-      rank: num(r.data_rank),
-      close: num(r.stck_prpr),
-      changeRate: num(r.prdy_ctrt) / 100,
-      volume: num(r.acml_vol),
-      prevVolume: num(r.prdy_vol),
-      tradeValue: num(r.acml_tr_pbmn),
-      listedShares: num(r.lstn_stcn),
-    }));
+  for (const [lo, hi] of PRICE_BANDS) {
+    const res = await kisRequest<RankResponse>({
+      method: "GET",
+      path: RANK_PATH,
+      trId: RANK_TR,
+      query: {
+        // "J"=KRX "NX"=NXT "UN"=통합 "W"=ELW.
+        //
+        // "UN"(통합)을 먼저 썼는데 서버가 거부했습니다.
+        //   [OPSQ2001] Error invalid fid_cond_mrkt_div_code
+        // 공식 SDK 문서에는 유효값으로 적혀 있지만 실제 응답은 다릅니다.
+        // 예제 코드 자체도 "J" 를 씁니다.
+        //
+        // ⚠️ "J" 는 KRX 만입니다. 넥스트레이드(NXT) 체결분이 빠져
+        //    양쪽에서 거래되는 종목은 거래대금이 실제보다 작게 잡힙니다.
+        //    나중에 "UN" 이 열리면 환경변수로 바꿀 수 있게 열어 둡니다.
+        FID_COND_MRKT_DIV_CODE: process.env["KIS_MRKT_DIV_CODE"] ?? "J",
+        FID_COND_SCR_DIV_CODE: "20171",
+        FID_INPUT_ISCD: "0000", // 전체
+        FID_DIV_CLS_CODE: "1", // 보통주만
+        FID_BLNG_CLS_CODE: "3", // 거래금액순
+        FID_TRGT_CLS_CODE: "111111111",
+        FID_TRGT_EXLS_CLS_CODE: EXCLUDE_ALL,
+        FID_INPUT_PRICE_1: lo,
+        FID_INPUT_PRICE_2: hi,
+        FID_VOL_CNT: "",
+        FID_INPUT_DATE_1: "",
+      },
+    });
+
+    for (const r of res.body.output ?? []) {
+      if (!r.mksc_shrn_iscd) continue;
+      // 구간 경계에서 같은 종목이 두 번 올 수 있습니다. 먼저 온 것을 남깁니다.
+      if (byCode.has(r.mksc_shrn_iscd)) continue;
+      byCode.set(r.mksc_shrn_iscd, {
+        code: r.mksc_shrn_iscd,
+        name: r.hts_kor_isnm ?? "",
+        rank: 0, // 구간별 순위라 아래에서 전체 기준으로 다시 매깁니다
+        close: num(r.stck_prpr),
+        changeRate: num(r.prdy_ctrt) / 100,
+        volume: num(r.acml_vol),
+        prevVolume: num(r.prdy_vol),
+        tradeValue: num(r.acml_tr_pbmn),
+        listedShares: num(r.lstn_stcn),
+      });
+    }
+  }
+
+  return [...byCode.values()]
+    .sort((a, b) => b.tradeValue - a.tradeValue)
+    .map((s, i) => ({ ...s, rank: i + 1 }));
 }
 
 export type DayQuote = {
