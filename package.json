@@ -30,7 +30,8 @@
     "order:test": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/test-order.mjs",
     "sweep:tradevalue": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/sweep-tradevalue.mjs",
     "minutes:pm": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/collect-minutes-pm.mjs",
-    "pm:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/analyze-pm.mjs"
+    "pm:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/analyze-pm.mjs",
+    "holding:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/analyze-holding.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
