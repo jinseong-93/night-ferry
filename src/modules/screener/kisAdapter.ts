@@ -21,12 +21,20 @@ const PRICE_TR = "FHKST01010100";
 
 /**
  * 대상 제외 구분 코드. 10자리이며 각 자리가 1이면 제외입니다.
- * 차례대로 투자위험 / 투자경고 / 투자주의 / 관리종목 / 정리매매 /
- *         불성실공시 / 우선주 / 거래정지 / ETF / ETN
+ * 차례대로 투자위험·경고·주의 / 관리종목 / 정리매매 / 불성실공시 / 우선주 /
+ *         거래정지 / ETF / ETN / **신용주문불가** / 스팩
  *
- * D1 하드 제외 대부분이 이 파라미터 하나로 처리됩니다.
+ * 9번째(신용주문불가)만 0 입니다. 나머지는 D1 하드 제외 목록과 일치합니다.
+ *
+ * 처음에 10자리를 전부 1 로 뒀다가 **거래대금 100억 이상 종목이 175개밖에
+ * 안 잡히는 것**을 보고 잡았습니다. 같은 시기 과거 데이터는 250개 전후였습니다.
+ * 9번째를 끄니 252개로 맞았습니다 — 77개를 신용주문불가가 날리고 있었습니다.
+ *
+ * 신용주문불가는 "빚내서 살 수 없는 종목"이라는 뜻이고 종목의 질과 무관합니다.
+ * 우리는 현금으로 삽니다. 백테스트 유니버스도 이걸 거르지 않았으므로,
+ * 켜 두면 **실시간만 백테스트보다 빡빡해집니다.**
  */
-export const EXCLUDE_ALL = "1111111111";
+export const EXCLUDE_TARGETS = "1111111101";
 
 type RankRow = {
   mksc_shrn_iscd?: string; // 종목코드
@@ -129,7 +137,7 @@ export async function fetchTradeValueRank(): Promise<RankedStock[]> {
         FID_DIV_CLS_CODE: "1", // 보통주만
         FID_BLNG_CLS_CODE: "3", // 거래금액순
         FID_TRGT_CLS_CODE: "111111111",
-        FID_TRGT_EXLS_CLS_CODE: EXCLUDE_ALL,
+        FID_TRGT_EXLS_CLS_CODE: EXCLUDE_TARGETS,
         FID_INPUT_PRICE_1: lo,
         FID_INPUT_PRICE_2: hi,
         FID_VOL_CNT: "",

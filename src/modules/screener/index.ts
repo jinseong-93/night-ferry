@@ -32,7 +32,7 @@ export {
   type LiveScreenResult,
 } from "@/modules/screener/live";
 export {
-  EXCLUDE_ALL,
+  EXCLUDE_TARGETS,
   fetchDayQuote,
   fetchTradeValueRank,
   toScreenInput,

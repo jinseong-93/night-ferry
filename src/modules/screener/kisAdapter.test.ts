@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EXCLUDE_ALL, toScreenInput, type RankedStock } from "@/modules/screener/kisAdapter";
+import { EXCLUDE_TARGETS, toScreenInput, type RankedStock } from "@/modules/screener/kisAdapter";
 import { DEFAULT_PARAMS } from "@/modules/screener/params";
 import { screenOne } from "@/modules/screener/rules";
 
@@ -16,11 +16,25 @@ const ranked = (over: Partial<RankedStock> = {}): RankedStock => ({
   ...over,
 });
 
-describe("EXCLUDE_ALL", () => {
-  it("10자리이며 전부 제외를 뜻한다", () => {
-    // 투자위험/경고/주의, 관리, 정리매매, 불성실공시, 우선주, 거래정지, ETF, ETN
-    expect(EXCLUDE_ALL).toHaveLength(10);
-    expect(EXCLUDE_ALL).toMatch(/^1{10}$/);
+describe("EXCLUDE_TARGETS", () => {
+  // 차례대로 투자위험·경고·주의 / 관리종목 / 정리매매 / 불성실공시 / 우선주 /
+  //         거래정지 / ETF / ETN / 신용주문불가 / 스팩
+  const CREDIT_INELIGIBLE = 8; // 0-based. 9번째 자리
+
+  it("10자리이다", () => {
+    expect(EXCLUDE_TARGETS).toHaveLength(10);
+  });
+
+  it("신용주문불가는 제외하지 않는다", () => {
+    // 신용거래 가능 여부는 종목의 질과 무관하고 D1 하드 제외 목록에도 없습니다.
+    // 켜 두면 거래대금 100억 이상이 252개에서 175개로 줄어, 실시간만
+    // 백테스트보다 빡빡해집니다. 실측으로 잡은 버그입니다.
+    expect(EXCLUDE_TARGETS[CREDIT_INELIGIBLE]).toBe("0");
+  });
+
+  it("나머지 아홉 자리는 전부 제외한다", () => {
+    const rest = EXCLUDE_TARGETS.split("").filter((_, i) => i !== CREDIT_INELIGIBLE);
+    expect(rest.join("")).toMatch(/^1{9}$/);
   });
 });
 
