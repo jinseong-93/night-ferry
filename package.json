@@ -27,7 +27,10 @@
     "webhook:delete": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/set-webhook.mjs delete",
     "secrets": "gitleaks git --no-banner && gitleaks git --staged --no-banner",
     "outcomes:backfill": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/backfill-outcomes.mjs",
-    "order:test": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/test-order.mjs"
+    "order:test": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/test-order.mjs",
+    "sweep:tradevalue": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/sweep-tradevalue.mjs",
+    "minutes:pm": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/collect-minutes-pm.mjs",
+    "pm:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/analyze-pm.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
