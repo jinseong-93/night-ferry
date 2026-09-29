@@ -33,7 +33,7 @@ for (const t of ["1330", "1400", "1430", "1500", "1510", "1520"]) {
     select count(*) n,
            coalesce(avg((s.close - b.close)::numeric / b.close), 0) gross,
            coalesce(percentile_cont(0.5) within group (order by (s.close - b.close)::numeric / b.close), 0) med,
-           coalesce(avg(case when s.close > b.close * ${1 + COST} then 1 else 0 end), 0) win
+           coalesce(avg(case when (s.close - b.close)::numeric / b.close > ${COST}::numeric then 1 else 0 end), 0) win
     from b join s using (code, trade_day) where b.close > 0`;
   row(`  ${t.slice(0, 2)}:${t.slice(2)} → 15:30`, r);
 }
@@ -71,5 +71,43 @@ for (const [lo, hi, label] of [[0.01, 9, "오후 +1% 이상"], [-9, -0.01, "오�
     `중앙값 ${(Number(r.med) * 100).toFixed(3).padStart(7)}%  ` +
     `승률 ${(Number(r.win) * 100).toFixed(1).padStart(5)}%`);
 }
+
+// ── 조사에서 나온 주장 검증 ──────────────────────────────────────────
+//
+// "주식수익률의 일중주기성" 연구에 따르면 **마감 구간 수익률은 전날 같은
+// 구간과 양(+)의 관계**이고, 개장 직후(09:00~09:10)는 음(-)의 관계입니다.
+// 그게 맞다면 "어제 마감에 오른 종목을 오늘 마감에 사는" 규칙이 성립합니다.
+console.log("\n=== 주장 검증: 마감 구간의 일중주기성 ===");
+console.log("전날 14:00~15:30 움직임 → 당일 14:00~15:30 움직임\n");
+
+for (const [lo, hi, label] of [
+  [0.01, 9, "전날 오후 +1% 이상"],
+  [0.003, 0.01, "전날 오후 +0.3~1%"],
+  [-0.003, 0.003, "전날 오후 보합"],
+  [-9, -0.01, "전날 오후 -1% 이하"],
+]) {
+  const [r] = await sql`
+    with pm as (
+      select b.code, b.trade_day, (s.close - b.close)::numeric / b.close chg
+      from (select code, trade_day, close from minute_bars where hhmm = '1400') b
+      join (select code, trade_day, close from minute_bars where hhmm = '1530') s
+        using (code, trade_day)
+      where b.close > 0),
+    paired as (
+      select a.code, a.chg prev_chg, c.chg cur_chg
+      from pm a join pm c on c.code = a.code and c.trade_day > a.trade_day
+      and not exists (select 1 from pm x where x.code = a.code
+                        and x.trade_day > a.trade_day and x.trade_day < c.trade_day))
+    select count(*) n, coalesce(avg(cur_chg), 0) gross,
+           coalesce(percentile_cont(0.5) within group (order by cur_chg), 0) med,
+           coalesce(avg(case when cur_chg > 0 then 1 else 0 end), 0) win
+    from paired where prev_chg between ${lo} and ${hi}`;
+  const nn = Number(r.n);
+  console.log(`${("  " + label).padEnd(24)} ${nn.toLocaleString().padStart(7)}건  ` +
+    `총수익 ${(Number(r.gross) * 100).toFixed(3).padStart(7)}%  ` +
+    `순수익 ${((Number(r.gross) - COST) * 100).toFixed(3).padStart(7)}%  ` +
+    `승률 ${(Number(r.win) * 100).toFixed(1).padStart(5)}%`);
+}
+console.log("\n  ※ 표본이 연속 거래일이 아닐 수 있습니다(수집한 날짜만 이어 붙임).");
 
 await closeDb();
