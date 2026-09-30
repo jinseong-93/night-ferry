@@ -45,7 +45,9 @@ for (let i = 0; i < 40; i++) {
       last.set(code, px);
       cells.push(`${px.toLocaleString()} ${chg >= 0 ? "+" : ""}${chg.toFixed(2)}% ${Math.round(tv / 1e8)}억${changed ? " ←변함" : ""}`.padEnd(26));
     } catch (e) {
-      cells.push("(실패)".padEnd(26));
+      // 한 번 실패해도 계속 찍습니다. 반영 시각을 보는 게 목적이라
+      // 중간에 구멍이 나도 앞뒤로 판단할 수 있습니다.
+      cells.push(`(실패: ${e instanceof Error ? e.message.slice(0, 14) : "?"})`.padEnd(26));
     }
   }
   console.log(`${hhmm()}  ${cells.join("")}`);
