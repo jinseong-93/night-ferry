@@ -36,7 +36,16 @@ export const ORD_DVSN = {
   조건부지정가: "02",
   최유리지정가: "03",
   장전시간외: "05",
-  /** 미확인 — KIS_ORD_DVSN_CLOSE 로 덮어쓸 수 있습니다 */
+  /**
+   * 장후 시간외 종가 (15:40~16:00). **2026-09-30 실주문으로 확인됐습니다.**
+   *
+   * 값이 맞는지 오래 미확인이었는데, 첫 실매수에서 KIS 가
+   * `[APBK1155] 시간외종가주문은 주문단가를 입력할 수 없습니다` 를 돌려줬습니다.
+   * 주문구분을 시간외 종가로 **인식했다**는 뜻이므로 "06" 이 맞습니다.
+   * (거부 사유는 코드가 아니라 단가를 같이 보낸 것이었습니다.)
+   *
+   * 제도가 또 바뀌면 KIS_ORD_DVSN_CLOSE 로 덮어쓸 수 있게 열어 둡니다.
+   */
   시간외종가: process.env["KIS_ORD_DVSN_CLOSE"] ?? "06",
 } as const;
 
@@ -111,8 +120,18 @@ export class KisBroker implements Broker {
 
     // 주문구분을 안 주면 지정가/시장가로 갈립니다.
     const ordDvsn = req.ordDvsn ?? (req.price === undefined ? ORD_DVSN.시장가 : ORD_DVSN.지정가);
-    // 시장가는 단가를 0 으로 보냅니다.
-    const ordUnpr = ordDvsn === ORD_DVSN.시장가 ? "0" : String(req.price ?? 0);
+
+    // 단가를 보내면 안 되는 주문구분이 있습니다. 0 으로 보냅니다.
+    //
+    //   시장가       체결가를 지정하지 않습니다
+    //   시간외 종가  가격이 당일 종가로 고정입니다. 단가를 넣으면 거부됩니다
+    //                [APBK1155] 시간외종가주문은 주문단가를 입력할 수 없습니다
+    //
+    // 첫 실매수(2026-09-30)가 이것 때문에 두 건 다 실패했습니다.
+    // 역설적으로 이 에러가 ORD_DVSN "06" 이 **맞다는 증거**입니다 —
+    // KIS 가 시간외 종가 주문으로 인식했다는 뜻이니까요.
+    const noPrice = ordDvsn === ORD_DVSN.시장가 || ordDvsn === ORD_DVSN.시간외종가;
+    const ordUnpr = noPrice ? "0" : String(req.price ?? 0);
 
     const res = await kisRequest<OrderResponse>({
       method: "POST",
