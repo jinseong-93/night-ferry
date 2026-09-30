@@ -43,6 +43,42 @@ export type CycleResult = {
   outcomes: OrderOutcome[];
 };
 
+/**
+ * 자리 수. docs/DECISIONS.md D3 확정값입니다.
+ *
+ * 스크리닝 라우트와 매수 라우트가 같은 값을 써야 메시지의 수량과
+ * 실제 매수 수량이 맞습니다. 두 곳에 따로 두지 마세요.
+ */
+export const SLOTS = 2;
+
+/**
+ * 한 자리에 쓸 수 있는 예산.
+ *
+ * **이 함수가 유일한 정의입니다.** 매수 사이클과 텔레그램 메시지가 같이 씁니다.
+ * 두 곳에서 따로 계산하다가 2026-09-30 에 메시지가 33만원(MAX_ORDER_KRW) 기준,
+ * 실제 매수는 25만원(예수금÷2) 기준으로 갈라졌습니다. 메시지에 적힌 수량이
+ * 예수금을 넘어, 그걸 보고 수동 매수하면 계산과 다른 수량을 사게 됩니다.
+ *
+ * 후보가 자리보다 많으면 자리 수를 늘려 나눕니다. 통과 종목 수로 나누면
+ * 1종목만 통과한 날 자본 전부를 한 종목에 넣게 됩니다.
+ */
+export function allocPerSlot(opts: {
+  cash: number;
+  /** D3 확정값은 2 입니다 */
+  slots: number;
+  /** 후보 수. 자리보다 많으면 그만큼 나눕니다 */
+  candidates: number;
+  maxOrderKrw: number;
+}): number {
+  const slots = Math.max(opts.slots, opts.candidates);
+  return Math.min(Math.floor(opts.cash / slots), opts.maxOrderKrw);
+}
+
+/** 자리 예산으로 살 수 있는 주수. 1주도 못 사면 0 입니다. */
+export function qtyFor(alloc: number, price: number): number {
+  return price > 0 ? Math.floor(alloc / price) : 0;
+}
+
 const notRun = (why: string): CycleResult => ({ ran: false, why, outcomes: [] });
 
 /**
@@ -86,14 +122,17 @@ export async function runBuyCycle(opts: {
   let placed = await countOrdersToday(today);
 
   // 자리 수로 나눕니다. 후보가 적으면 나머지는 현금으로 남습니다.
-  // 통과 종목 수로 나누면 1종목만 통과한 날 전부를 한 종목에 넣게 됩니다.
-  const slots = Math.max(opts.slots, opts.approved.length);
-  const alloc = Math.floor(balance.cash / slots);
+  const alloc = allocPerSlot({
+    cash: balance.cash,
+    slots: opts.slots,
+    candidates: opts.approved.length,
+    maxOrderKrw: c.maxOrderKrw,
+  });
 
   const outcomes: OrderOutcome[] = [];
 
   for (const cand of opts.approved.slice(0, opts.slots)) {
-    const qty = Math.floor(Math.min(alloc, c.maxOrderKrw) / cand.close);
+    const qty = qtyFor(alloc, cand.close);
     if (qty < 1) {
       outcomes.push({
         symbol: cand.symbol, qty: 0, status: "skipped",

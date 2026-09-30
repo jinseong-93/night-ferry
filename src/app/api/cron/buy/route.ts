@@ -8,13 +8,10 @@ import { writeLog } from "@/lib/db";
 import { kstDate } from "@/lib/market";
 import { loadCalendar } from "@/modules/calendar";
 import { approvedCandidates, errorMessage, loadApproval, orderResultMessage, sendMessage } from "@/modules/notifier";
-import { runBuyCycle } from "@/modules/trading";
+import { runBuyCycle, SLOTS } from "@/modules/trading";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
-
-/** D3 확정값. 100만원이면 종목당 50만원입니다. */
-const SLOTS = 2;
 
 export async function GET(req: NextRequest) {
   const denied = requireCronSecret(req);

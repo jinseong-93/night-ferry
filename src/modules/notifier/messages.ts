@@ -4,14 +4,17 @@
 // 메시지가 아예 안 갑니다. 알림이 안 가는 것이 가장 나쁩니다.
 import type { Button } from "@/modules/notifier/telegram";
 import type { Candidate } from "@/modules/notifier/approval";
-import type { OrderOutcome } from "@/modules/trading";
+import { qtyFor, type OrderOutcome } from "@/modules/trading";
 
 const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
 
 /** 15:40 후보 발송. */
 export function candidateMessage(opts: {
   candidates: readonly Candidate[];
-  /** 자리당 예산(원) */
+  /**
+   * 자리당 예산(원). `allocPerSlot()` 이 계산한 값을 그대로 넣으세요.
+   * MAX_ORDER_KRW 를 그냥 넣으면 실제 매수 수량과 달라집니다.
+   */
   allocPerSlot: number;
   /** 내일 영향 이벤트 요약. 없으면 생략 */
   events?: readonly string[];
@@ -31,7 +34,7 @@ export function candidateMessage(opts: {
 
   lines.push("");
   opts.candidates.forEach((c, i) => {
-    const qty = Math.floor(opts.allocPerSlot / c.close);
+    const qty = qtyFor(opts.allocPerSlot, c.close);
     lines.push(`${i + 1}. ${c.name} (${c.symbol})`);
     lines.push(`   ${c.reason}`);
     // 사유는 LLM 이 정리한 것입니다. 판단 재료일 뿐이고 승인은 본인이 합니다.

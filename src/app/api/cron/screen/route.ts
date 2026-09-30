@@ -4,6 +4,7 @@
 // 실제 매수는 승인 버튼을 누른 뒤 /api/cron/buy 가 합니다.
 import { NextResponse, type NextRequest } from "next/server";
 import { requireCronSecret } from "@/app/api/cron/_auth";
+import { KisBroker } from "@/lib/broker/kis";
 import { getConfig } from "@/lib/config";
 import { writeLog } from "@/lib/db";
 import { kstDate } from "@/lib/market";
@@ -15,6 +16,7 @@ import { decidePause, loadCalendar, loadEventCoverage, loadEvents, nextTradingDa
 import { candidateMessage, createApproval, errorMessage, noCandidateMessage, pausedMessage, sendMessage, setMessageId } from "@/modules/notifier";
 import { fetchDayQuote, runLiveScreen } from "@/modules/screener";
 import { fillOpens, recordScreenDay } from "@/modules/screener/outcomes";
+import { allocPerSlot, SLOTS } from "@/modules/trading";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // 상세 조회가 종목당 0.25초씩 듭니다.
@@ -143,9 +145,22 @@ export async function GET(req: NextRequest) {
     await createApproval(today, withWhy);
 
     const c = getConfig();
+
+    // 메시지의 수량은 **실제로 살 수량과 같아야 합니다.**
+    // 예전에는 MAX_ORDER_KRW 를 그냥 넣어서, 예수금보다 큰 금액이 찍혔습니다.
+    // 그걸 보고 수동 매수하면 계산과 다른 수량을 사게 됩니다.
+    // 잔고 조회가 실패하면 후보는 보내되 수량은 0 으로 표시됩니다.
+    let cash = 0;
+    try {
+      cash = (await new KisBroker().getBalance()).cash;
+    } catch (e) {
+      await writeLog("cron_screen", "error", `잔고 조회 실패: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const alloc = allocPerSlot({ cash, slots: SLOTS, candidates: withWhy.length, maxOrderKrw: c.maxOrderKrw });
+
     const { text, buttons } = candidateMessage({
       candidates: withWhy,
-      allocPerSlot: c.maxOrderKrw,
+      allocPerSlot: alloc,
       events: events.filter((e) => e.importance >= 2).map((e) => e.name),
     });
     const messageId = await sendMessage(text, { buttons });
