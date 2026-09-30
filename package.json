@@ -35,7 +35,8 @@
     "map:overnight": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/map-overnight.mjs",
     "probe:upper": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-upper.mjs",
     "probe:weekday": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-weekday.mjs",
-    "probe:final": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-final-weekday.mjs"
+    "probe:final": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-final-weekday.mjs",
+    "probe:close": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-close-settle.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
