@@ -85,3 +85,37 @@ export async function boughtOn(krxDay: string): Promise<{ symbol: string; qty: n
   `;
   return rows;
 }
+
+/**
+ * 체결 내역을 주문 기록에 반영합니다.
+ *
+ * 주문을 보낸 시점에는 체결가를 모릅니다. 시간외 종가는 종가로, 시초가 매도는
+ * 09:00 단일가로 체결되는데 둘 다 주문 시점에는 미정입니다. 손익을 보려면
+ * 나중에 받아와 채워야 합니다.
+ *
+ * 증권사 주문번호로 맞춥니다. 번호가 없거나 안 맞으면 (날짜·종목·방향)으로
+ * 한 번 더 시도합니다 — 수동 매수를 기록에 넣은 경우가 그렇습니다.
+ */
+export async function reconcileFills(
+  fills: readonly {
+    day: string; symbol: string; side: OrderSide; qty: number; price: number; orderNo: string;
+  }[],
+): Promise<number> {
+  if (fills.length === 0) return 0;
+  const sql = db();
+  let n = 0;
+
+  for (const f of fills) {
+    // 주문번호가 맞으면 그걸로, 아니면 날짜·종목·방향으로.
+    const rows = await sql<{ id: number }[]>`
+      update orders
+      set filled_qty = ${f.qty}, filled_price = ${f.price}
+      where (broker_order_no = ${f.orderNo} and ${f.orderNo} <> '')
+         or (krx_day = ${f.day} and symbol = ${f.symbol} and side = ${f.side}
+             and status = 'sent' and filled_price is null)
+      returning id
+    `;
+    n += rows.length;
+  }
+  return n;
+}

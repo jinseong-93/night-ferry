@@ -221,6 +221,9 @@ TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=         # 본인 chat_id. 이 값과 다르면 전부 무시
 TELEGRAM_WEBHOOK_SECRET=
 
+# 비공개 매매 기록 화면(/my). 없으면 그 화면이 503 으로 막힙니다.
+PRIVATE_PAGE_PASSWORD=
+
 # 외부 데이터
 ANTHROPIC_API_KEY=
 DART_API_KEY=
@@ -247,6 +250,8 @@ MAX_ORDERS_PER_DAY=6      # 매수 3 + 매도 3
 7. **텔레그램 웹훅은 본인 `chat_id`가 아닌 요청을 전부 무시하고, secret token을 검증합니다.**
 
 ### 공개 웹의 공개 원칙
+
+**공개 웹(`/`, `/day/[date]`, `/rules`)에만 적용됩니다.** 본인만 보는 `/my` 는 예외이고, `src/proxy.ts` 가 비밀번호로 막습니다. 데이터 층도 `publicData.ts` 와 `privateData.ts` 로 나눠 두었습니다 — 한 파일에 섞으면 실수로 공개 화면에 새어 나갑니다.
 
 - 잔고, 보유 종목, 주문 내역, 매수 수량, 수익률은 **표시하지 않습니다.**
 - 다음 날 매도가 끝난 뒤(09:10 이후)에 공개합니다. 매매 신호가 아니라 지난 기록이어야 합니다.

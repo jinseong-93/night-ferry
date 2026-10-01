@@ -16,7 +16,7 @@ import { decidePause, loadCalendar, loadEventCoverage, loadEvents, nextTradingDa
 import { candidateMessage, createApproval, errorMessage, noCandidateMessage, pausedMessage, sendMessage, setMessageId } from "@/modules/notifier";
 import { fetchDayQuote, runLiveScreen, waitForSettledClose } from "@/modules/screener";
 import { fillOpens, recordScreenDay } from "@/modules/screener/outcomes";
-import { allocPerSlot, SLOTS } from "@/modules/trading";
+import { allocPerSlot, reconcileFills, SLOTS } from "@/modules/trading";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // 상세 조회가 종목당 0.25초씩 듭니다.
@@ -64,6 +64,20 @@ export async function GET(req: NextRequest) {
       await sendMessage(pausedMessage(pause.reason));
       await writeLog("cron_screen", "skipped", pause.reason);
       return NextResponse.json({ ok: true, skipped: pause.reason });
+    }
+
+    // 체결가를 받아 주문 기록에 채웁니다.
+    //
+    // 주문 시점에는 체결가를 모릅니다. 시간외 종가는 종가로, 시초가 매도는
+    // 09:00 단일가로 체결되는데 둘 다 주문 때는 미정입니다.
+    // 오늘 아침 매도와 어제 매수가 여기서 채워집니다.
+    try {
+      const from = kstDate(new Date(Date.now() - 7 * 86_400_000));
+      const fills = await new KisBroker().getFills(from, today);
+      const n = await reconcileFills(fills);
+      if (n > 0) await writeLog("cron_screen", "done", `체결가 ${n}건 반영`);
+    } catch (e) {
+      await writeLog("cron_screen", "error", `체결 조회 실패: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     // 종가가 API 에 반영될 때까지 기다립니다.

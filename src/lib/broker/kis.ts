@@ -3,10 +3,14 @@
 // ⚠️ 이 파일은 실전 주문을 냅니다. 안전장치는 trading 모듈이 담당하고,
 //    여기서는 "시키면 보낸다"만 합니다. 직접 호출하지 마세요.
 import { getConfig } from "@/lib/config";
+import { toCompact } from "@/modules/calendar/date";
 import { kisRequest } from "@/lib/kis/client";
 import type { Balance, Broker, Holding, OrderRequest, OrderResult } from "@/lib/broker/types";
 
 const ORDER_PATH = "/uapi/domestic-stock/v1/trading/order-cash";
+const CCLD_PATH = "/uapi/domestic-stock/v1/trading/inquire-daily-ccld";
+const TR_CCLD = { real: "TTTC0081R", paper: "VTTC0081R" } as const;
+
 const PSBL_ORDER_PATH = "/uapi/domestic-stock/v1/trading/inquire-psbl-order";
 const TR_PSBL = { real: "TTTC8908R", paper: "VTTC8908R" } as const;
 
@@ -66,6 +70,34 @@ type BalanceRow = {
   prpr?: string; // 현재가
   evlu_pfls_rt?: string; // 평가손익률
 };
+
+export type Fill = {
+  /** 주문일자 YYYY-MM-DD */
+  day: string;
+  symbol: string;
+  name: string;
+  side: "buy" | "sell";
+  /** 체결 수량. 미체결이면 0 */
+  qty: number;
+  /** 평균 체결가 */
+  price: number;
+  amount: number;
+  /** 증권사 주문번호. 우리 기록과 맞추는 열쇠입니다 */
+  orderNo: string;
+};
+
+type CcldRow = {
+  ord_dt?: string;
+  odno?: string;
+  pdno?: string;
+  prdt_name?: string;
+  sll_buy_dvsn_cd?: string; // 01 매도 02 매수
+  tot_ccld_qty?: string;
+  avg_prvs?: string;
+  tot_ccld_amt?: string;
+};
+
+type CcldResponse = { rt_cd: string; msg1?: string; output1?: CcldRow[] };
 
 type PsblOrderResponse = {
   rt_cd: string;
@@ -130,6 +162,56 @@ export class KisBroker implements Broker {
     // 살 수 없는 수량을 주문하게 됩니다.
     // 2026-10-01 에 예수금 500,912원으로 보였지만 실제 주문가능액은 6,689원이었습니다.
     return { cash: await this.orderableCash(), holdings };
+  }
+
+  /**
+   * 기간 내 체결 내역.
+   *
+   * 주문을 보낸 뒤에는 체결가를 알 수 없습니다. 시간외 종가는 종가로,
+   * 시초가 매도는 09:00 단일가로 체결되는데 둘 다 주문 시점에는 미정입니다.
+   * 손익을 보려면 나중에 따로 받아와야 합니다.
+   */
+  async getFills(fromDay: string, toDay: string): Promise<Fill[]> {
+    const c = getConfig();
+    const res = await kisRequest<CcldResponse>({
+      method: "GET",
+      path: CCLD_PATH,
+      trId: TR_CCLD[c.mode],
+      query: {
+        CANO: c.accountNo,
+        ACNT_PRDT_CD: c.accountProduct,
+        INQR_STRT_DT: toCompact(fromDay),
+        INQR_END_DT: toCompact(toDay),
+        SLL_BUY_DVSN_CD: "00", // 전체
+        INQR_DVSN: "00",
+        PDNO: "",
+        CCLD_DVSN: "01", // 체결된 것만
+        ORD_GNO_BRNO: "",
+        ODNO: "",
+        INQR_DVSN_3: "00",
+        INQR_DVSN_1: "",
+        CTX_AREA_FK100: "",
+        CTX_AREA_NK100: "",
+      },
+    });
+
+    const out: Fill[] = [];
+    for (const r of res.body.output1 ?? []) {
+      const qty = num(r.tot_ccld_qty);
+      if (!r.pdno || !r.ord_dt || qty <= 0) continue;
+      const d = r.ord_dt;
+      out.push({
+        day: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`,
+        symbol: r.pdno,
+        name: r.prdt_name ?? "",
+        side: r.sll_buy_dvsn_cd === "01" ? "sell" : "buy",
+        qty,
+        price: num(r.avg_prvs),
+        amount: num(r.tot_ccld_amt),
+        orderNo: r.odno ?? "",
+      });
+    }
+    return out;
   }
 
   /**

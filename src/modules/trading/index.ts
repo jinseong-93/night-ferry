@@ -20,6 +20,12 @@ import {
   type PlannedOrder,
 } from "@/modules/trading/orders";
 
+// 주문 기록 다루는 함수는 여기서 내보냅니다. 라우트가 orders.ts 를 직접 알 필요가 없습니다.
+export {
+  boughtOn, countOrdersToday, idemKey, reconcileFills,
+  type OrderSide, type OrderStatus, type PlannedOrder,
+} from "@/modules/trading/orders";
+
 export type BuyCandidate = {
   symbol: string;
   name?: string;
