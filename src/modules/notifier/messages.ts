@@ -16,6 +16,8 @@ export function candidateMessage(opts: {
    * MAX_ORDER_KRW 를 그냥 넣으면 실제 매수 수량과 달라집니다.
    */
   allocPerSlot: number;
+  /** 주문가능현금. 머리말에 보여 줍니다. 모르면 생략합니다. */
+  cash?: number;
   /** 내일 영향 이벤트 요약. 없으면 생략 */
   events?: readonly string[];
   now?: Date;
@@ -26,6 +28,11 @@ export function candidateMessage(opts: {
   }).format(t);
 
   const lines = [`📋 오늘의 종가매매 후보 (${hhmm})`];
+
+  // 자금 상황을 먼저 보여 줍니다. 수량이 왜 그렇게 나왔는지 알 수 있어야 합니다.
+  if (opts.cash !== undefined) {
+    lines.push(`   가용 ${won(opts.cash)} · 자리당 ${won(opts.allocPerSlot)}`);
+  }
 
   if (opts.events?.length) {
     lines.push("", "⚠️ 내일 영향 이벤트");
@@ -40,21 +47,38 @@ export function candidateMessage(opts: {
     // 사유는 LLM 이 정리한 것입니다. 판단 재료일 뿐이고 승인은 본인이 합니다.
     if (c.why) lines.push(`   💡 ${c.why}`);
     if (c.warn) lines.push(`   ⚠️ ${c.warn}`);
-    lines.push(`   ${won(c.close)} × ${qty}주 = 약 ${won(qty * c.close)}`);
+    // 1주도 못 사면 금액을 보여 줘도 의미가 없습니다. 이유를 적습니다.
+    if (qty === 0) {
+      lines.push(`   ${won(c.close)} · 자금 부족으로 1주도 살 수 없습니다`);
+    } else {
+      lines.push(`   ${won(c.close)} × ${qty}주 = 약 ${won(qty * c.close)}`);
+    }
     lines.push("");
   });
 
-  lines.push("내일 09:00 시초가에 전량 매도합니다.");
-
-  // 버튼: 전체 승인 / 개별 / 오늘 쉬기
-  const rows: Button[][] = [];
-  if (opts.candidates.length > 1) {
-    rows.push(opts.candidates.map((c, i) => ({ text: `${i + 1}번만`, data: `ap:one:${c.symbol}` })));
+  const buyable = opts.candidates.filter((c) => qtyFor(opts.allocPerSlot, c.close) > 0);
+  if (buyable.length === 0) {
+    lines.push("지금 자금으로는 살 수 있는 종목이 없습니다.");
+  } else {
+    lines.push("내일 09:00 시초가에 전량 매도합니다.");
   }
-  rows.push([
-    { text: "✅ 전체 승인", data: "ap:all" },
-    { text: "🛑 오늘 쉬기", data: "ap:none" },
-  ]);
+
+  // 버튼. 살 수 없는 종목은 개별 버튼에서 뺍니다 — 눌러도 아무 일이 없습니다.
+  const rows: Button[][] = [];
+  const pickable = opts.candidates
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => qtyFor(opts.allocPerSlot, c.close) > 0);
+  if (pickable.length > 1) {
+    rows.push(pickable.map(({ c, i }) => ({ text: `${i + 1}번만`, data: `ap:one:${c.symbol}` })));
+  }
+  rows.push(
+    pickable.length > 0
+      ? [
+          { text: "✅ 전체 승인", data: "ap:all" },
+          { text: "🛑 오늘 쉬기", data: "ap:none" },
+        ]
+      : [{ text: "🛑 확인", data: "ap:none" }],
+  );
 
   return { text: lines.join("\n"), buttons: rows };
 }

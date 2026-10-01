@@ -177,6 +177,7 @@ export async function GET(req: NextRequest) {
     const { text, buttons } = candidateMessage({
       candidates: withWhy,
       allocPerSlot: alloc,
+      cash,
       events: events.filter((e) => e.importance >= 2).map((e) => e.name),
     });
     const messageId = await sendMessage(text, { buttons });

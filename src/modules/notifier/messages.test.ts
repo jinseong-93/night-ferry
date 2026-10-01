@@ -80,6 +80,43 @@ describe("candidateMessage", () => {
     expect(text).not.toContain("⚠️");
   });
 
+  it("가용 자금과 자리당 예산을 머리말에 보여준다", () => {
+    const { text } = candidateMessage({
+      candidates: [{ symbol: "005930", name: "삼성전자", close: 70000, market: "KOSPI", reason: "+5%" }],
+      allocPerSlot: 250_456,
+      cash: 500_912,
+    });
+    expect(text).toContain("가용 500,912원");
+    expect(text).toContain("자리당 250,456원");
+  });
+
+  it("1주도 못 사면 금액 대신 이유를 적는다", () => {
+    const { text, buttons } = candidateMessage({
+      candidates: [{ symbol: "005930", name: "삼성전자", close: 70000, market: "KOSPI", reason: "+5%" }],
+      allocPerSlot: 3_344,
+      cash: 6_689,
+    });
+    expect(text).toContain("자금 부족으로 1주도 살 수 없습니다");
+    expect(text).not.toContain("× 0주");
+    expect(text).toContain("지금 자금으로는 살 수 있는 종목이 없습니다");
+    // 승인 버튼을 주면 안 됩니다. 눌러도 아무 일이 없습니다.
+    expect(buttons.flat().map((b) => b.data)).toEqual(["ap:none"]);
+  });
+
+  it("살 수 있는 종목만 개별 버튼에 넣는다", () => {
+    const { buttons } = candidateMessage({
+      candidates: [
+        { symbol: "005930", name: "삼성전자", close: 70000, market: "KOSPI", reason: "" },
+        { symbol: "000660", name: "SK하이닉스", close: 500000, market: "KOSPI", reason: "" },
+      ],
+      allocPerSlot: 100_000,
+    });
+    const data = buttons.flat().map((b) => b.data);
+    // 50만원짜리는 10만원 예산으로 못 삽니다.
+    expect(data).not.toContain("ap:one:000660");
+    expect(data).toContain("ap:all");
+  });
+
 });
 
 describe("decidedMessage", () => {
