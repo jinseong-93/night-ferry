@@ -78,6 +78,69 @@ export type RankedStock = {
 };
 
 /**
+ * 종가가 API 에 반영될 때까지 기다립니다.
+ *
+ * 종가는 15:30 종가 단일가로 확정되는데 KIS API 가 즉시 주지 않습니다.
+ * 2026-09-30 에 15:32 조회값이 47,650, 실제 종가는 48,200 이었습니다(1.15% 차이).
+ * 그 값으로 상승률·종가위치를 판정하면 후보 선정이 틀어집니다.
+ *
+ * "몇 분 뒤에 반영된다"를 알아내 시각을 옮기는 대신, **값이 멈출 때까지 기다립니다.**
+ * 반영 시각이 날마다 달라도, 제도가 또 바뀌어도 알아서 맞습니다.
+ *
+ * 거래가 활발한 종목 몇 개를 짧은 간격으로 두 번 읽어 같으면 확정으로 봅니다.
+ * 한 종목만 보면 그 종목이 우연히 안 움직였을 때 속습니다.
+ */
+const SETTLE_WATCH = ["005930", "000660", "035420"]; // 삼성전자 · SK하이닉스 · NAVER
+
+export type SettleResult = {
+  settled: boolean;
+  /** 기다린 시간(초) */
+  waitedSec: number;
+  /** 확인한 종목의 마지막 값. 로그용입니다. */
+  prices: Record<string, number>;
+};
+
+export async function waitForSettledClose(opts: {
+  /** 최대 대기(초). 라우트 제한 안에서 잡으세요 */
+  maxWaitSec: number;
+  /** 확인 간격(초) */
+  intervalSec?: number;
+} ): Promise<SettleResult> {
+  const interval = (opts.intervalSec ?? 20) * 1000;
+  const started = Date.now();
+  let prev: Record<string, number> | null = null;
+
+  for (;;) {
+    const now: Record<string, number> = {};
+    for (const code of SETTLE_WATCH) {
+      try {
+        now[code] = (await fetchDayQuote(code)).close;
+      } catch {
+        // 한 종목 실패는 무시합니다. 나머지로 판단합니다.
+      }
+    }
+
+    const waitedSec = Math.round((Date.now() - started) / 1000);
+    if (Object.keys(now).length === 0) {
+      // 전부 실패했습니다. 기다려도 나아질 것이 없습니다.
+      return { settled: false, waitedSec, prices: {} };
+    }
+
+    const same = prev !== null && SETTLE_WATCH.every((c) => prev![c] === now[c]);
+    if (same) return { settled: true, waitedSec, prices: now };
+
+    if (waitedSec + (opts.intervalSec ?? 20) > opts.maxWaitSec) {
+      // 시간이 다 됐습니다. 확정을 못 봤다고 알리고 그대로 진행합니다.
+      // 멈추면 그날 매매가 없어지는데, 값이 조금 이르더라도 판정하는 편이 낫습니다.
+      return { settled: false, waitedSec, prices: now };
+    }
+
+    prev = now;
+    await new Promise((r) => setTimeout(r, interval));
+  }
+}
+
+/**
  * 가격대 구간. 순위 조회를 이 구간별로 나눠 부릅니다.
  *
  * **거래량순위 API 는 한 번에 30건만 줍니다.** 200건을 준다고 잘못 알고 있었습니다.

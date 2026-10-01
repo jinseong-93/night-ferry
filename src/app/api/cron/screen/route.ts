@@ -14,7 +14,7 @@ import {
 } from "@/modules/briefing";
 import { decidePause, loadCalendar, loadEventCoverage, loadEvents, nextTradingDay, prevTradingDay, isTradingDay, syncCalendar } from "@/modules/calendar";
 import { candidateMessage, createApproval, errorMessage, noCandidateMessage, pausedMessage, sendMessage, setMessageId } from "@/modules/notifier";
-import { fetchDayQuote, runLiveScreen } from "@/modules/screener";
+import { fetchDayQuote, runLiveScreen, waitForSettledClose } from "@/modules/screener";
 import { fillOpens, recordScreenDay } from "@/modules/screener/outcomes";
 import { allocPerSlot, SLOTS } from "@/modules/trading";
 
@@ -65,6 +65,22 @@ export async function GET(req: NextRequest) {
       await writeLog("cron_screen", "skipped", pause.reason);
       return NextResponse.json({ ok: true, skipped: pause.reason });
     }
+
+    // 종가가 API 에 반영될 때까지 기다립니다.
+    //
+    // 종가는 15:30 에 확정되지만 KIS 가 즉시 주지 않습니다. 2026-09-30 에
+    // 15:32 조회값이 47,650, 실제 종가는 48,200 이었습니다(1.15% 차이).
+    // 그 값으로 상승률·종가위치를 판정하면 후보 선정이 틀어집니다.
+    //
+    // "몇 분 뒤에 반영된다"를 알아내 시각을 옮기는 대신 값이 멈출 때까지
+    // 기다립니다. 반영 시각이 날마다 달라도 알아서 맞습니다.
+    const settle = await waitForSettledClose({ maxWaitSec: 100, intervalSec: 20 });
+    await writeLog(
+      "cron_screen",
+      settle.settled ? "done" : "error",
+      `종가 반영 ${settle.settled ? "확인" : "미확인"} (대기 ${settle.waitedSec}초)` +
+        ` ${Object.entries(settle.prices).map(([c, p]) => `${c}=${p}`).join(" ")}`,
+    );
 
     // 당일 공시를 먼저 받습니다. 악재 규칙이 이걸 씁니다.
     //

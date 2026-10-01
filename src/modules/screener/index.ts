@@ -34,9 +34,11 @@ export {
 export {
   EXCLUDE_TARGETS,
   fetchDayQuote,
+  waitForSettledClose,
   fetchTradeValueRank,
   toScreenInput,
   type DayQuote,
+  type SettleResult,
   type RankedStock,
 } from "@/modules/screener/kisAdapter";
 export {
