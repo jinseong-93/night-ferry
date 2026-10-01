@@ -1,12 +1,20 @@
-// 비공개 매매 기록. 비밀번호로 막혀 있습니다(src/middleware.ts).
+// 비공개 매매 기록. **아는 사람만 아는 주소**로 들어옵니다.
+//
+// 경로를 코드에 박지 않고 `PRIVATE_PAGE_PATH` 환경변수에서 읽습니다.
+// 저장소를 공개하면 박아둔 경로는 그대로 노출됩니다. 환경변수면 그렇지 않습니다.
+//
+// 한계는 분명합니다. 주소를 아는 사람은 누구나 봅니다. 주소가 브라우저
+// 기록·북마크·referer 로 샐 수 있고 시도 횟수 제한도 없습니다.
+// 비밀번호보다 약하지만, 본인 혼자 쓰는 화면이라 편의를 택했습니다.
 //
 // 공개 웹(/)과 달리 잔고·주문·수익률을 보여줍니다. 공개 원칙(CLAUDE.md)은
-// 공개 웹에만 적용됩니다. 이 화면은 본인만 봅니다.
+// 공개 웹에만 적용됩니다.
+import { notFound } from "next/navigation";
 import { krDay, pct, tone } from "@/app/_lib/format";
 import { summarize, tradeHistory } from "@/app/_lib/privateData";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "매매 기록 · 밤배" };
+export const metadata = { title: "매매 기록 · 밤배", robots: { index: false, follow: false } };
 
 const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
 
@@ -20,7 +28,12 @@ function buyLabel(r: { buyStatus: string | null; approved: boolean | null }): { 
   return { text: "미매수", cls: "flat" };
 }
 
-export default async function MyPage() {
+export default async function PrivatePage({ params }: { params: Promise<{ secret: string }> }) {
+  const { secret } = await params;
+  const expected = process.env["PRIVATE_PAGE_PATH"];
+  // 설정이 없으면 열지 않습니다. 누락이 구멍이 되면 안 됩니다(안전 규칙 5).
+  if (!expected || secret !== expected) notFound();
+
   const rows = await tradeHistory(60);
   const s = summarize(rows);
 
@@ -29,6 +42,7 @@ export default async function MyPage() {
       <h1>매매 기록</h1>
       <p className="muted small" style={{ marginTop: 0 }}>
         본인만 보는 화면입니다. 공개 웹에는 이 정보가 없습니다.
+        주소를 아는 사람은 누구나 볼 수 있으니 공유하지 마세요.
       </p>
 
       <div className="card" style={{ marginTop: 20 }}>
