@@ -34,6 +34,22 @@ describe("allocPerSlot", () => {
   });
 });
 
+describe("주문가능현금 기준", () => {
+  // 2026-10-01: 예수금 총액은 500,912원이었지만 당일 매수분이 아직 안 빠져
+  // 실제 주문가능액은 6,689원이었습니다. 총액으로 계산하면 살 수 없는
+  // 수량을 주문하게 됩니다.
+  it("자금이 없으면 1주도 못 산다", () => {
+    const alloc = allocPerSlot({ cash: 6_689, slots: 2, candidates: 1, maxOrderKrw: MAX });
+    expect(qtyFor(alloc, 47_650)).toBe(0);
+    expect(qtyFor(alloc, 13_380)).toBe(0);
+  });
+
+  it("예수금 총액으로 계산하면 살 수 없는 수량이 나온다 — 예전 버그", () => {
+    const wrong = allocPerSlot({ cash: 500_912, slots: 2, candidates: 1, maxOrderKrw: MAX });
+    expect(qtyFor(wrong, 47_650)).toBe(5); // 실제로는 한 주도 못 삽니다
+  });
+});
+
 describe("메시지 수량 = 실제 매수 수량", () => {
   const candidates = [
     { symbol: "005290", name: "동진쎄미켐", close: 47_650, market: "KOSDAQ" as const, reason: "" },

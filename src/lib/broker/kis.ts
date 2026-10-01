@@ -7,6 +7,9 @@ import { kisRequest } from "@/lib/kis/client";
 import type { Balance, Broker, Holding, OrderRequest, OrderResult } from "@/lib/broker/types";
 
 const ORDER_PATH = "/uapi/domestic-stock/v1/trading/order-cash";
+const PSBL_ORDER_PATH = "/uapi/domestic-stock/v1/trading/inquire-psbl-order";
+const TR_PSBL = { real: "TTTC8908R", paper: "VTTC8908R" } as const;
+
 const BALANCE_PATH = "/uapi/domestic-stock/v1/trading/inquire-balance";
 
 /** 주문 tr_id. 과거 TTTC0802U/0801U 에서 바뀐 값입니다. 공식 샘플로 확인했습니다. */
@@ -64,6 +67,18 @@ type BalanceRow = {
   evlu_pfls_rt?: string; // 평가손익률
 };
 
+type PsblOrderResponse = {
+  rt_cd: string;
+  msg1?: string;
+  output?: {
+    /** 주문가능현금 */
+    ord_psbl_cash?: string;
+    /** 미수 없이 살 수 있는 금액 */
+    nrcvb_buy_amt?: string;
+    max_buy_amt?: string;
+  };
+};
+
 type BalanceResponse = {
   rt_cd: string;
   msg1?: string;
@@ -110,8 +125,39 @@ export class KisBroker implements Broker {
       });
     }
 
-    const summary = res.body.output2?.[0];
-    return { cash: num(summary?.ord_psbl_cash ?? summary?.dnca_tot_amt), holdings };
+    // 예수금 총액(dnca_tot_amt)은 **주문가능금액이 아닙니다.**
+    // 오늘 매수한 금액이 아직 안 빠져 있어서, 그 값으로 수량을 계산하면
+    // 살 수 없는 수량을 주문하게 됩니다.
+    // 2026-10-01 에 예수금 500,912원으로 보였지만 실제 주문가능액은 6,689원이었습니다.
+    return { cash: await this.orderableCash(), holdings };
+  }
+
+  /**
+   * 실제로 주문에 쓸 수 있는 현금.
+   *
+   * `inquire-balance` 응답에는 이 값이 없어서 별도 조회가 필요합니다.
+   * 미수(외상)를 쓰지 않으므로 `nrcvb_buy_amt`(미수없는매수금액)를 우선합니다.
+   * 종목에 따라 증거금률이 달라 값이 조금씩 다른데, 현금 기준
+   * `ord_psbl_cash` 는 종목과 무관합니다.
+   */
+  async orderableCash(): Promise<number> {
+    const c = getConfig();
+    const res = await kisRequest<PsblOrderResponse>({
+      method: "GET",
+      path: PSBL_ORDER_PATH,
+      trId: TR_PSBL[c.mode],
+      query: {
+        CANO: c.accountNo,
+        ACNT_PRDT_CD: c.accountProduct,
+        // 종목·가격은 형식상 필요합니다. 현금 기준 값은 여기에 영향받지 않습니다.
+        PDNO: "005930",
+        ORD_UNPR: "0",
+        ORD_DVSN: ORD_DVSN.시장가,
+        CMA_EVLU_AMT_ICLD_YN: "N",
+        OVRS_ICLD_YN: "N",
+      },
+    });
+    return num(res.body.output?.ord_psbl_cash);
   }
 
   async placeOrder(req: OrderRequest): Promise<OrderResult> {
