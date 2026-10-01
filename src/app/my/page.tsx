@@ -2,7 +2,7 @@
 //
 // 공개 웹(/)과 달리 잔고·주문·수익률을 보여줍니다. 공개 원칙(CLAUDE.md)은
 // 공개 웹에만 적용됩니다. 이 화면은 본인만 봅니다.
-import { krDay, pct, tone, 억 } from "@/app/_lib/format";
+import { krDay, pct, tone } from "@/app/_lib/format";
 import { summarize, tradeHistory } from "@/app/_lib/privateData";
 
 export const dynamic = "force-dynamic";
