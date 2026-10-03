@@ -3,7 +3,7 @@
 > 단계별 세부 항목은 끝난 뒤 지웁니다. 남아 있는 것만 봅니다.
 > 무엇을 왜 했는지는 `DEVLOG.md`, 결정의 근거는 `docs/DECISIONS.md` 에 있습니다.
 
-**마지막 갱신 2026-09-28**
+**마지막 갱신 2026-10-03**
 
 ---
 
@@ -29,6 +29,33 @@
       2026-09-29 첫 매수 결과를 HTS 에서 확인해 확정하고 `docs/troubleshooting/` 에 남기기.
       틀리면 `KIS_ORD_DVSN_CLOSE` 로 다른 값을 넣어 재시도.
 - [ ] **매도 사이클 실검증** — 포지션이 없어 한 번도 실제로 돌지 않았습니다. 2026-09-30 아침.
+
+## 진행 중 — 연구 데이터를 로컬 DB 로 분리 (2026-10-03)
+
+운영 DB 가 무료 한도(500MB)를 넘었습니다. 실측 506MB 중 실전 런타임이 읽는 것은 약 6MB 입니다.
+결정 근거는 `context-notes.md` 2026-10-03 절.
+
+**본인 PC 에서 할 것**
+
+- [ ] Supabase 읽기 전용 여부 확인 — `show default_transaction_read_only;`
+      `on` 이면 월요일 08:40 매도가 `orders` 기록에서 막힙니다. 아래 셋을 주말 안에.
+- [ ] 로컬 PostgreSQL 설치 (Windows, EDB 설치 프로그램)
+- [ ] Supabase 연구 테이블 백업 — `pg_dump` 로 `daily_prices` `minute_bars` `investor_flows`
+      `collect_progress` `minute_progress` `flow_progress`
+- [ ] 덤프 파일을 클라우드에 한 부 보관 — **분봉은 KIS 가 1년치만 줘서 유일한 사본입니다**
+- [ ] 로컬에 복원하고 운영 DB 와 건수 대조
+- [ ] 대조가 맞으면 Supabase 에서 위 6개 테이블 삭제
+
+**코드로 할 것**
+
+- [ ] `RESEARCH_DATABASE_URL` 추가, `scripts/` 의 연구용 스크립트가 로컬 DB 를 보게
+- [ ] `db/schema.sql` 을 운영용과 연구용으로 분리 — 그대로 두면 `db:init` 이 운영 DB 에 빈 연구 테이블을 다시 만듭니다
+- [ ] 운영 → 로컬 동기화 스크립트 (`disclosures` 과거분, `next_day_outcome` 사본)
+      로컬 복사가 확인된 90일 지난 공시는 Supabase 에서 정리
+- [ ] Supabase 에 매일 쌓기 — VI 발동 기록, 뉴스(제목·요약·링크·시각), 체결 기록
+- [ ] `stocks` 마스터 매일 갱신 — 지금은 수동이라 단기과열·관리종목 플래그가 낡을 수 있습니다
+- [ ] 2020 ~ 2024 일봉 수집 → 로컬 DB. 상장폐지 종목 보강은 출처 확인 후
+- [ ] 문서 갱신 — CLAUDE.md 저장 구조, `docs/DEPLOY.md`
 
 ## 기한이 있는 것
 
