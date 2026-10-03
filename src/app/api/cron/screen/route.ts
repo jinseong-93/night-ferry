@@ -52,6 +52,23 @@ export async function GET(req: NextRequest) {
       await writeLog("cron_screen", "done", `${prevDay} 이력 시가 ${f.filled}/${f.pending}건 채움`);
     }
 
+    // 체결가를 받아 주문 기록에 채웁니다.
+    //
+    // **D4 쉼 판정보다 먼저 합니다.** 쉬는 날에 건너뛰면 그날 아침 매도의
+    // 체결가가 영영 안 채워집니다. 시가 채우기를 앞에 둔 것과 같은 이유입니다.
+    //
+    // 주문 시점에는 체결가를 모릅니다. 시간외 종가는 종가로, 시초가 매도는
+    // 09:00 단일가로 체결되는데 둘 다 주문 때는 미정입니다.
+    // 오늘 아침 매도와 어제 매수가 여기서 채워집니다.
+    try {
+      const from = kstDate(new Date(Date.now() - 7 * 86_400_000));
+      const fills = await new KisBroker().getFills(from, today);
+      const n = await reconcileFills(fills);
+      if (n > 0) await writeLog("cron_screen", "done", `체결가 ${n}건 반영`);
+    } catch (e) {
+      await writeLog("cron_screen", "error", `체결 조회 실패: ${e instanceof Error ? e.message : String(e)}`);
+    }
+
     // D4 — 밤사이 중요도 '상' 이벤트에 걸리면 아예 쉽니다.
     const wide = await loadCalendar(today, kstDate(new Date(Date.now() + 14 * 86_400_000)));
     const sellDay = nextTradingDay(today, wide);
@@ -64,20 +81,6 @@ export async function GET(req: NextRequest) {
       await sendMessage(pausedMessage(pause.reason));
       await writeLog("cron_screen", "skipped", pause.reason);
       return NextResponse.json({ ok: true, skipped: pause.reason });
-    }
-
-    // 체결가를 받아 주문 기록에 채웁니다.
-    //
-    // 주문 시점에는 체결가를 모릅니다. 시간외 종가는 종가로, 시초가 매도는
-    // 09:00 단일가로 체결되는데 둘 다 주문 때는 미정입니다.
-    // 오늘 아침 매도와 어제 매수가 여기서 채워집니다.
-    try {
-      const from = kstDate(new Date(Date.now() - 7 * 86_400_000));
-      const fills = await new KisBroker().getFills(from, today);
-      const n = await reconcileFills(fills);
-      if (n > 0) await writeLog("cron_screen", "done", `체결가 ${n}건 반영`);
-    } catch (e) {
-      await writeLog("cron_screen", "error", `체결 조회 실패: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     // 종가가 API 에 반영될 때까지 기다립니다.
