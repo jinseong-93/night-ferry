@@ -38,7 +38,8 @@
     "probe:final": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-final-weekday.mjs",
     "probe:close": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-close-settle.mjs",
     "probe:gap": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-gap-hold.mjs",
-    "probe:volume": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-volume.mjs"
+    "probe:volume": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-volume.mjs",
+    "probe:target": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-target.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
