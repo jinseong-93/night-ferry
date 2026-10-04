@@ -37,25 +37,28 @@
 
 **본인 PC 에서 할 것**
 
-- [ ] Supabase 읽기 전용 여부 확인 — `show default_transaction_read_only;`
+- [x] Supabase 읽기 전용 여부 확인 — `show default_transaction_read_only;`
       `on` 이면 월요일 08:40 매도가 `orders` 기록에서 막힙니다. 아래 셋을 주말 안에.
-- [ ] 로컬 PostgreSQL 설치 (Windows, EDB 설치 프로그램)
-- [ ] Supabase 연구 테이블 백업 — `pg_dump` 로 `daily_prices` `minute_bars` `investor_flows`
+- [x] 로컬 PostgreSQL 설치 (Windows, EDB 설치 프로그램)
+- [x] Supabase 연구 테이블 백업 — `pg_dump` 로 `daily_prices` `minute_bars` `investor_flows`
       `collect_progress` `minute_progress` `flow_progress`
 - [ ] 덤프 파일을 클라우드에 한 부 보관 — **분봉은 KIS 가 1년치만 줘서 유일한 사본입니다**
-- [ ] 로컬에 복원하고 운영 DB 와 건수 대조
-- [ ] 대조가 맞으면 Supabase 에서 위 6개 테이블 삭제
+- [x] 로컬에 복원하고 운영 DB 와 건수 대조 — 6개 테이블 일치
+- [x] 대조가 맞으면 Supabase 에서 위 6개 테이블 삭제 — 506MB → 141MB
+- [x] `anon`·`authenticated` 권한 회수, DB 비밀번호 변경 (2026-10-04)
+- [ ] RLS 켜기 — 테이블 소유자가 앱 계정인지 확인한 뒤. 아니면 켜는 순간 앱이 테이블을 못 읽습니다
+- [ ] 로컬 `.env.local` 에 `RESEARCH_DATABASE_URL` 추가 → `npm run db:init:research` → `npm run research:sync`
 
 **코드로 할 것**
 
-- [ ] `RESEARCH_DATABASE_URL` 추가, `scripts/` 의 연구용 스크립트가 로컬 DB 를 보게
-- [ ] `db/schema.sql` 을 운영용과 연구용으로 분리 — 그대로 두면 `db:init` 이 운영 DB 에 빈 연구 테이블을 다시 만듭니다
-- [ ] 운영 → 로컬 동기화 스크립트 (`disclosures` 과거분, `next_day_outcome` 사본)
-      로컬 복사가 확인된 90일 지난 공시는 Supabase 에서 정리
+- [x] `RESEARCH_DATABASE_URL` 추가, `scripts/` 의 연구용 스크립트가 로컬 DB 를 보게
+- [x] `db/schema.sql` 을 운영용과 연구용으로 분리 — 그대로 두면 `db:init` 이 운영 DB 에 빈 연구 테이블을 다시 만듭니다
+- [x] 운영 → 로컬 동기화 스크립트 (`npm run research:sync`)
+- [ ] 오래된 공시를 Supabase 에서 정리 — 1년에 약 60MB 늘어납니다. 지금(141MB)은 여유가 있어 미뤘습니다
 - [ ] Supabase 에 매일 쌓기 — VI 발동 기록, 뉴스(제목·요약·링크·시각), 체결 기록
 - [ ] `stocks` 마스터 매일 갱신 — 지금은 수동이라 단기과열·관리종목 플래그가 낡을 수 있습니다
 - [ ] 2020 ~ 2024 일봉 수집 → 로컬 DB. 상장폐지 종목 보강은 출처 확인 후
-- [ ] 문서 갱신 — CLAUDE.md 저장 구조, `docs/DEPLOY.md`
+- [x] 문서 갱신 — CLAUDE.md 저장 구조
 
 ## 기한이 있는 것
 

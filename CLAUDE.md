@@ -158,8 +158,21 @@ if (decision.pause) { /* 텔레그램으로 이유를 알리고 매수하지 않
 - DB 초기화:  `npm run db:init`
 - 달력 동기화: `npm run calendar:sync [YYYY-MM-DD]` (KIS 키 필요. 1일 1회만)
 - 일정 시드:   `npm run events:seed` (달력 동기화 뒤에 실행)
+- 연구 DB 초기화: `npm run db:init:research` (로컬 PostgreSQL. `RESEARCH_DATABASE_URL` 필요)
+- 연구 DB 동기화: `npm run research:sync` (운영 → 연구. 분석 전에 한 번)
 
 초기 세팅 순서는 `npm run db:init` → `calendar:sync` → `events:seed` 입니다.
+
+### DB 가 두 개입니다
+
+| DB | 위치 | 담는 것 | 스키마 |
+|---|---|---|---|
+| 운영 | Supabase (무료, 500MB) | 실전 런타임이 읽고 쓰는 것. 주문·후보·이력·공시·종목 마스터 | `db/schema.sql` |
+| 연구 | 본인 PC 로컬 PostgreSQL | 일봉·분봉·투자자별 매매동향 + 운영 테이블 사본 | `db/schema.sql` + `db/research.sql` |
+
+**나누는 기준은 "실전 런타임이 읽느냐"입니다.** 과거 데이터라도 `next_day_outcome` 처럼 실전 규칙이 읽으면 운영 DB 에 둡니다.
+연구 스크립트는 `scripts/research-env.mjs` 를 거쳐 `RESEARCH_DATABASE_URL` 로 붙습니다. 그 값이 없으면 운영 DB 로 떨어지지 않고 멈춥니다.
+**운영 DB 에 연구 테이블을 다시 만들지 마세요.** 2026-10-03 에 한도(500MB)를 넘겨 옮겼습니다. 근거는 `context-notes.md` 같은 날짜 절.
 키 발급은 `docs/SETUP_API_KEYS.md` 를 보세요.
 
 ---

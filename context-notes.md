@@ -346,3 +346,44 @@ Supabase 무료 플랜 한도는 500MB 입니다. 2026-10-03 실측 결과입니
 - `params.ts` 의 `DEFAULT_PARAMS` 가 실제 운영값과 같고 `DECISIONS.md` 에도 숫자가 있습니다.
   "전략 수치는 DB 에 둔다"는 원칙과 달리 저장소를 공개하면 기준값도 공개됩니다.
   포트폴리오 목적으로 공개할지 결정이 필요합니다.
+
+### 연구 스크립트를 로컬 DB 로 돌리는 방법
+
+`src/` 의 코드는 손대지 않았습니다. `db()` 가 `DATABASE_URL` 만 읽으므로, 연구 스크립트에
+`--import ./scripts/research-env.mjs` 를 붙여 시작할 때 그 값을 `RESEARCH_DATABASE_URL` 로
+바꿔치기합니다. 백테스트와 실전이 같은 규칙 함수(`screenOne`)를 쓰는 구조를 그대로 지킵니다.
+
+`RESEARCH_DATABASE_URL` 이 없으면 **운영 DB 로 떨어지지 않고 멈춥니다.** 떨어지게 두면
+2020년치 일봉 수집 같은 작업이 다시 운영 DB 를 채워 한도를 넘깁니다. 기본값은 안전한 쪽입니다.
+
+연구 DB 에는 `schema.sql` 도 함께 적용합니다. 연구 스크립트가 `stocks` 와 일봉을 조인하고
+`strategy_params`·`krx_calendar`·`next_day_outcome`·`disclosures` 를 읽기 때문입니다.
+DB 가 다르면 조인을 못 하므로 사본을 둡니다(`npm run research:sync`).
+
+`backfill-outcomes` 는 연구용으로 분류했습니다. 일봉(연구 DB)이 있어야 돌기 때문입니다.
+운영 DB 의 `next_day_outcome` 은 이미 2만 건을 백필했고 매일 스크리닝이 이어 쌓습니다.
+다시 돌리면 연구 DB 사본에 쓰이고, 다음 동기화 때 운영 값으로 덮입니다.
+
+`probe:close` 는 운영 쪽에 남겼습니다. DB 를 쓰는 곳이 KIS 토큰 캐시뿐입니다.
+연구 스크립트는 연구 DB 의 `kis_token` 에 토큰을 따로 캐시합니다.
+
+### 동기화에서 postgres.js 가 값을 깨뜨린 일
+
+처음에는 값을 전부 `::text` 로 꺼내 그대로 넣으면 타입 변환이 끼어들지 않을 거라 봤습니다.
+임시 PostgreSQL 두 개로 시험해 보니 **두 가지가 조용히 깨졌습니다.**
+
+| 넣은 값 | 저장된 값 |
+|---|---|
+| `is_managed` 텍스트 `'true'` | `false` |
+| `strategy_params.value` 텍스트 `'{"maxChangeRate":0.22}'` | 객체가 아니라 JSON **문자열** |
+
+`prepare: false` 여도 postgres.js 는 문장을 describe 해서 **파라미터 타입에 맞는 직렬화기**를
+고릅니다. boolean 직렬화기는 `true` 가 아니면 `'f'` 를 보내고, jsonb 직렬화기는 문자열을
+한 번 더 `JSON.stringify` 합니다. 관리종목 플래그가 꺼진 사본으로 백테스트하면 제외해야 할
+종목이 섞이는데, 에러는 하나도 나지 않습니다.
+
+지금은 묶음을 배열 그대로 `jsonb_populate_recordset(null::<table>, $1::jsonb)` 에 넘깁니다.
+서버가 각 값을 컬럼의 입력 함수로 해석하므로 boolean·date·numeric·배열이 원본과 같아집니다.
+json·jsonb 컬럼만은 텍스트로 바꾸지 않고 꺼냅니다. 문자열로 넘기면 문자열로 저장되기 때문입니다.
+배열을 직접 `JSON.stringify` 해서 넘기면 같은 이유로 두 번 직렬화되어 실패합니다.
+검증은 운영·연구 양쪽 값을 테이블별로 `diff` 해서 전부 같음을 확인했습니다.
