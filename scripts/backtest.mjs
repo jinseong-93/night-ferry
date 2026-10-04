@@ -74,7 +74,8 @@ try {
   // ── D1 스크리닝 전략 ──────────────────────────────────────────────
   const metaByCode = await loadStockMeta();
   const disclosures = await loadDisclosureTitles(days[0], days[days.length - 1]);
-  // npm run vi:collect 로 모은 VI. 비어 있으면 VI 규칙은 예전처럼 전부 건너뜁니다.
+  // npm run vi:collect 로 모은 VI. 실전 전략은 VI 를 쓰지 않으므로(2026-10-04 검증, 중립)
+  // 위 결과에는 넣지 않고, 아래에 "켰다면" 비교 한 줄로만 찍습니다.
   const vi = await loadViMap(days[0], days[days.length - 1]);
   let viChecked = 0, viHit = 0;
   for (const m of vi.values()) for (const hit of m.values()) { viChecked++; if (hit) viHit++; }
@@ -93,15 +94,15 @@ try {
     "악재공시 없음",
   ].join(" · "));
   console.log(viChecked === 0
-    ? "  ※ VI 데이터가 없어 건너뜁니다. npm run vi:collect 로 모을 수 있습니다.\n"
-    : `  ※ VI 조회 ${viChecked.toLocaleString()}건 중 정규장 발동 ${viHit.toLocaleString()}건 (${pct(viHit / viChecked)}). 조회한 종목에만 작동합니다.\n`);
+    ? "  ※ VI 규칙은 쓰지 않습니다. 비교하려면 npm run vi:collect 로 모으세요.\n"
+    : "  ※ VI 규칙은 쓰지 않습니다(검증 결과 중립). 켰을 때 결과는 아래 비교 줄에 있습니다.\n");
 
   let totalCand = 0, totalPassed = 0, dayCount = 0;
   const screened = runBacktest({
     days, barsByDay,
     select: screenerSelector({
       params: DEFAULT_PARAMS,
-      metaByCode, barsByDay, days, disclosures, vi,
+      metaByCode, barsByDay, days, disclosures,
       maxPicks: 2,
       onDay: (_d, total, passed) => { totalCand += total; totalPassed += passed; dayCount++; },
     }),
@@ -123,6 +124,18 @@ try {
   if (dayCount > 0) {
     console.log(`  하루 평균: 후보 ${Math.round(totalCand / dayCount)}개 → 통과 ${(totalPassed / dayCount).toFixed(1)}개`);
   }
+  if (viChecked > 0) {
+    const withVi = runBacktest({
+      days, barsByDay,
+      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, vi, maxPicks: 2 }),
+      initialCapital: CAPITAL,
+      positionSlots: 2,
+    });
+    console.log(
+      `  비교: VI 규칙을 켜면 ${pct(withVi.totalReturn)} · ${withVi.tradeCount}건 · 승률 ${pct(withVi.winRate)} · 평균순익 ${pct(withVi.avgNetReturn)}` +
+        ` (조회 ${viChecked.toLocaleString()}건 중 정규장 VI ${viHit.toLocaleString()}건)`,
+    );
+  }
 
   // ── 슬리피지 민감도 ───────────────────────────────────────────────
   // 09:05~09:10 은 하루 중 변동성이 가장 큰 구간입니다. 시가에 그대로
@@ -132,7 +145,7 @@ try {
   for (const bps of [0, 10, 20, 30, 50]) {
     const rr = runBacktest({
       days, barsByDay,
-      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, vi, maxPicks: 2 }),
+      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, maxPicks: 2 }),
       initialCapital: CAPITAL,
       positionSlots: 2,
       sellSlippageBps: bps,
@@ -153,7 +166,7 @@ try {
   const runWith = (disabled) =>
     runBacktest({
       days, barsByDay,
-      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, vi, maxPicks: 2, disabled }),
+      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, maxPicks: 2, disabled }),
       initialCapital: CAPITAL,
       positionSlots: 2,
       sellSlippageBps: 10,
