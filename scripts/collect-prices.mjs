@@ -1,4 +1,4 @@
-// 과거 일봉을 수집합니다. 실행: npm run prices:collect [년수]
+// 과거 일봉을 수집합니다. 실행: npm run prices:collect [년수] 또는 [-- 시작일 종료일]
 //
 // 전 종목 2년치면 1만 회 넘게 호출하므로 한 시간 이상 걸립니다.
 // 중간에 끊겨도 다시 실행하면 이어서 받습니다(collect_progress).
@@ -19,17 +19,32 @@ for (const name of ["DATABASE_URL", "KIS_APP_KEY", "KIS_APP_SECRET", "KIS_ACCOUN
   }
 }
 
-const years = Number(process.argv[2] ?? 2);
-const today = new Date();
-const toDay = today.toISOString().slice(0, 10);
-const fromDay = new Date(today.getTime() - years * 365 * 86_400_000).toISOString().slice(0, 10);
+// 날짜 두 개를 주면 그 범위를, 아니면 오늘부터 N년 전까지 받습니다.
+// 범위를 주는 쪽은 이미 받은 구간 앞으로 늘릴 때 씁니다(2020 ~ 2024-09, context-notes 2026-10-04).
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const [a1, a2] = process.argv.slice(2);
+let fromDay, toDay, label;
+if (DATE.test(a1 ?? "") && DATE.test(a2 ?? "")) {
+  [fromDay, toDay] = [a1, a2];
+  label = "지정 범위";
+} else {
+  const years = Number(a1 ?? 2);
+  const today = new Date();
+  toDay = today.toISOString().slice(0, 10);
+  fromDay = new Date(today.getTime() - years * 365 * 86_400_000).toISOString().slice(0, 10);
+  label = `${years}년`;
+}
+if (fromDay > toDay) {
+  console.error(`시작일(${fromDay})이 종료일(${toDay})보다 늦습니다.`);
+  process.exit(1);
+}
 
 try {
   const universe = await loadUniverse();
   const done = await doneCodes(fromDay, toDay);
   const todo = universe.filter((s) => !done.has(s.code));
 
-  console.log(`기간 ${fromDay} ~ ${toDay} (${years}년)`);
+  console.log(`기간 ${fromDay} ~ ${toDay} (${label})`);
   console.log(`유니버스 ${universe.length}종목, 완료 ${done.size}, 남은 ${todo.length}`);
   if (todo.length === 0) {
     console.log("모두 수집됐습니다.");

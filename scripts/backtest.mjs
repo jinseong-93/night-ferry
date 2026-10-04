@@ -1,4 +1,4 @@
-// 백테스트를 돌려 결과를 출력합니다. 실행: npm run backtest
+// 백테스트를 돌려 결과를 출력합니다. 실행: npm run backtest [-- 시작일 종료일]
 //
 // 핵심 질문: 종가에 사서 다음 날 시가에 팔면, 왕복 비용을 빼고도 플러스인가?
 import { closeDb } from "../src/lib/db.ts";
@@ -19,7 +19,10 @@ const pct = (v) => `${(v * 100).toFixed(2)}%`;
 const won = (v) => `${Math.round(v).toLocaleString()}원`;
 
 try {
-  const { days, barsByDay } = await loadBars("2000-01-01", "2099-12-31");
+  // 범위를 주면 그 구간만 봅니다. 과거 이력 규칙도 그 시작일부터 새로 쌓입니다.
+  // 새 검증 구간(2020-01 ~ 2024-09)을 따로 볼 때 씁니다.
+  const [fromArg, toArg] = process.argv.slice(2);
+  const { days, barsByDay } = await loadBars(fromArg ?? "2000-01-01", toArg ?? "2099-12-31");
   if (days.length < 2) {
     console.error("일봉 데이터가 부족합니다. npm run prices:collect 를 먼저 실행하세요.");
     process.exit(1);
