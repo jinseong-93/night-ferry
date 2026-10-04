@@ -223,6 +223,23 @@ create table if not exists disclosure_progress (
   updated_at timestamptz not null default now()
 );
 
+-- ── 뉴스 (사유 규칙 검증용) ────────────────────────────────────────────
+
+-- 사유 분석 때 받은 네이버 뉴스. 브리핑이 쓰고 버리던 것을 남깁니다.
+-- 네이버 검색은 최신 30건만 주므로 과거 뉴스를 나중에 다시 받을 수 없습니다.
+-- 최종 통과 종목만 쌓습니다(하루 1~2종목). context-notes.md 2026-10-04.
+create table if not exists news_items (
+  id          bigserial primary key,
+  krx_day     date not null,
+  symbol      text not null,
+  title       text not null,
+  description text,
+  link        text not null,
+  created_at  timestamptz not null default now(),
+  unique (krx_day, symbol, link)
+);
+create index if not exists news_items_symbol_idx on news_items (symbol, krx_day);
+
 -- ── 승인 (5단계 notifier) ──────────────────────────────────────────────
 
 -- 텔레그램 승인 상태. 서버리스는 메모리가 안 남아 DB 에 둡니다.

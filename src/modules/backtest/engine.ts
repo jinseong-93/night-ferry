@@ -239,6 +239,8 @@ export function screenerSelector(opts: {
   disabled?: readonly string[];
   /** 날짜별 종목별 공시 제목. 주면 악재 규칙이 작동합니다. */
   disclosures?: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
+  /** 날짜별 종목별 정규장 VI 여부(npm run vi:collect). 주면 조회한 종목에 VI 규칙이 작동합니다. */
+  vi?: ReadonlyMap<string, ReadonlyMap<string, boolean>>;
   /** 날짜별 판정 결과를 받아 갑니다. 추림 과정을 기록할 때 씁니다. */
   onDay?: (day: string, total: number, passed: number) => void;
 }): Selector {
@@ -253,6 +255,7 @@ export function screenerSelector(opts: {
     const inputs = toScreenInputs(bars, prev, opts.metaByCode, {
       disclosures: opts.disclosures?.get(day),
       past,
+      vi: opts.vi?.get(day),
     });
     const results = screenDay(inputs, opts.params, { disabled: opts.disabled });
 

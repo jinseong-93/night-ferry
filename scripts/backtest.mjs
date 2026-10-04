@@ -6,6 +6,7 @@ import { DEFAULT_COST, breakEvenReturn, roundTripCostRate } from "../src/modules
 import { runBacktest, screenerSelector, topByTradeValue } from "../src/modules/backtest/engine.ts";
 import { loadBars, loadStockMeta } from "../src/modules/backtest/store.ts";
 import { loadDisclosureTitles } from "../src/modules/briefing/dart.ts";
+import { loadViMap } from "../src/modules/screener/vi.ts";
 import { DEFAULT_PARAMS } from "../src/modules/screener/params.ts";
 import { RULE_NAMES } from "../src/modules/screener/rules.ts";
 
@@ -73,6 +74,11 @@ try {
   // ── D1 스크리닝 전략 ──────────────────────────────────────────────
   const metaByCode = await loadStockMeta();
   const disclosures = await loadDisclosureTitles(days[0], days[days.length - 1]);
+  // npm run vi:collect 로 모은 VI. 실전 전략은 VI 를 쓰지 않으므로(2026-10-04 검증, 중립)
+  // 위 결과에는 넣지 않고, 아래에 "켰다면" 비교 한 줄로만 찍습니다.
+  const vi = await loadViMap(days[0], days[days.length - 1]);
+  let viChecked = 0, viHit = 0;
+  for (const m of vi.values()) for (const hit of m.values()) { viChecked++; if (hit) viHit++; }
   console.log("\nD1 확정 조건 (docs/DECISIONS.md D1, out-of-sample 검증 통과)");
   console.log("  " + [
     `거래대금 ${Math.round(DEFAULT_PARAMS.minTradeValue / 1e8)}억↑`,
@@ -87,7 +93,9 @@ try {
     `변동폭 ${pct(DEFAULT_PARAMS.maxVolatility)} 미만`,
     "악재공시 없음",
   ].join(" · "));
-  console.log("  ※ VI 는 과거 데이터가 없어 건너뜁니다.\n");
+  console.log(viChecked === 0
+    ? "  ※ VI 규칙은 쓰지 않습니다. 비교하려면 npm run vi:collect 로 모으세요.\n"
+    : "  ※ VI 규칙은 쓰지 않습니다(검증 결과 중립). 켰을 때 결과는 아래 비교 줄에 있습니다.\n");
 
   let totalCand = 0, totalPassed = 0, dayCount = 0;
   const screened = runBacktest({
@@ -115,6 +123,18 @@ try {
   console.log("-".repeat(72));
   if (dayCount > 0) {
     console.log(`  하루 평균: 후보 ${Math.round(totalCand / dayCount)}개 → 통과 ${(totalPassed / dayCount).toFixed(1)}개`);
+  }
+  if (viChecked > 0) {
+    const withVi = runBacktest({
+      days, barsByDay,
+      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, vi, maxPicks: 2 }),
+      initialCapital: CAPITAL,
+      positionSlots: 2,
+    });
+    console.log(
+      `  비교: VI 규칙을 켜면 ${pct(withVi.totalReturn)} · ${withVi.tradeCount}건 · 승률 ${pct(withVi.winRate)} · 평균순익 ${pct(withVi.avgNetReturn)}` +
+        ` (조회 ${viChecked.toLocaleString()}건 중 정규장 VI ${viHit.toLocaleString()}건)`,
+    );
   }
 
   // ── 슬리피지 민감도 ───────────────────────────────────────────────
