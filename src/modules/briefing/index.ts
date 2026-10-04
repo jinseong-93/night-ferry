@@ -18,4 +18,4 @@ export {
   type AnalyzeInput, type Rationale,
 } from "@/modules/briefing/analyze";
 export { clean, fetchNews, NaverError, toKstDay, type NewsItem } from "@/modules/briefing/naver";
-export { loadSelections, saveSelections, type Selection } from "@/modules/briefing/store";
+export { loadSelections, saveNews, saveSelections, type Selection } from "@/modules/briefing/store";

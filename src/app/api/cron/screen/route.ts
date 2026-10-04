@@ -12,7 +12,7 @@ import { writeLog } from "@/lib/db";
 import { kstDate } from "@/lib/market";
 import {
   analyzeReason, fetchDisclosures, fetchNews, loadDisclosureTitles,
-  saveDisclosures, saveSelections, type Rationale,
+  saveDisclosures, saveNews, saveSelections, type Rationale,
 } from "@/modules/briefing";
 import { decidePause, loadCalendar, loadEventCoverage, loadEvents, nextTradingDay, prevTradingDay, isTradingDay, syncCalendar } from "@/modules/calendar";
 import { candidateMessage, createApproval, errorMessage, noCandidateMessage, pausedMessage, sendMessage, setMessageId } from "@/modules/notifier";
@@ -169,6 +169,9 @@ export async function GET(req: NextRequest) {
     for (const c of r.passed) {
       try {
         const news = await fetchNews(c.name, today);
+        // 저장 실패가 사유 분석과 후보 발송을 막지 않게 따로 받습니다.
+        await saveNews(today, c.symbol, news).catch((e) =>
+          writeLog("cron_screen", "error", `${c.symbol} 뉴스 저장 실패: ${e instanceof Error ? e.message : String(e)}`));
         const m = r.results.find((x) => x.code === c.symbol)?.metrics;
         rationales.set(c.symbol, await analyzeReason({
           symbol: c.symbol,
