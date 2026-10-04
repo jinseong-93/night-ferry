@@ -5,6 +5,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireCronSecret } from "@/app/api/cron/_auth";
 import { KisBroker } from "@/lib/broker/kis";
+import { fetchMaster } from "@/modules/backtest/stockMaster";
+import { saveStocks } from "@/modules/backtest/store";
 import { getConfig } from "@/lib/config";
 import { writeLog } from "@/lib/db";
 import { kstDate } from "@/lib/market";
@@ -20,6 +22,12 @@ import { allocPerSlot, reconcileFills, SLOTS } from "@/modules/trading";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // 상세 조회가 종목당 0.25초씩 듭니다.
+
+/**
+ * 종목 마스터 하한. 2026-10 기준 두 시장 합계 3,944건입니다(ETF·우선주 포함).
+ * 이보다 크게 적으면 파일이 깨졌거나 잘린 것으로 보고 저장하지 않습니다.
+ */
+const MIN_MASTER_ROWS = 3_000;
 
 export async function GET(req: NextRequest) {
   const denied = requireCronSecret(req);
@@ -119,6 +127,24 @@ export async function GET(req: NextRequest) {
       await sendMessage(pausedMessage(why));
       await writeLog("cron_screen", "skipped", why);
       return NextResponse.json({ ok: true, skipped: why });
+    }
+
+    // 종목 마스터를 판정 직전에 갱신합니다. 하드 제외(관리종목·단기과열 등)가 여기 플래그를 읽습니다.
+    //
+    // 예전에는 수동(npm run stocks:sync)이라, 그 뒤 새로 지정된 종목은 플래그가 꺼진 채
+    // 제외되지 않았습니다. volume-rank 의 제외 파라미터에 단기과열은 없습니다.
+    //
+    // 실패해도 기존 마스터로 진행합니다. 수동 갱신 시절보다 나빠지지는 않습니다.
+    // 받은 건수가 너무 적으면 저장하지 않습니다. 깨진 파일로 플래그를 덮어쓰는 것보다
+    // 하루 묵은 마스터가 낫습니다.
+    try {
+      const started = Date.now();
+      const rows = (await Promise.all([fetchMaster("KOSPI"), fetchMaster("KOSDAQ")])).flat();
+      if (rows.length < MIN_MASTER_ROWS) throw new Error(`마스터가 ${rows.length}건뿐입니다 (최소 ${MIN_MASTER_ROWS})`);
+      await saveStocks(rows);
+      await writeLog("cron_screen", "done", `종목 마스터 ${rows.length}건 갱신 (${Date.now() - started}ms)`);
+    } catch (e) {
+      await writeLog("cron_screen", "error", `종목 마스터 갱신 실패, 기존 마스터로 진행: ${e instanceof Error ? e.message : String(e)}`);
     }
 
     const r = await runLiveScreen({ krxDay: today, disclosures });
