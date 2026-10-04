@@ -1,4 +1,4 @@
-// VI(변동성완화장치) 발동 현황 API 의 실제 응답을 찍어 봅니다. 실행: npm run probe:vi [-- YYYY-MM-DD ...]
+// VI(변동성완화장치) 발동 현황 API 의 실제 응답을 찍어 봅니다. 실행: npm run probe:vi [-- YYYY-MM-DD ... 종목코드 ...]
 //
 // VI 규칙은 코드에 있지만 데이터를 넘기는 곳이 없어 건너뛰고 있습니다.
 // 저장 코드를 쓰기 전에 응답 필드와 건수를 먼저 봅니다. 문서만 보고 짰다가
@@ -13,6 +13,10 @@
 //   3. 한 번에 몇 건을 주고 연속조회(tr_cont)가 되는가
 //   4. 과거 날짜를 넣어도 주는가 — 주면 VI 규칙을 백테스트할 수 있습니다
 //
+// 2026-10-04 실측: 과거 날짜도 줍니다. 하지만 한 번에 30건이고 연속조회가 없으며,
+// 최신순이라 30건이 전부 장 마감 뒤(18:00~20:00 넥스트레이드) VI 였습니다. 정규장 VI 가
+// 잘려 나갑니다. 그래서 종목코드를 넣어 종목별로 조회하는 경로를 확인합니다.
+//
 // 조회만 합니다. DB 에는 KIS 토큰 캐시 말고 아무것도 쓰지 않습니다.
 import { closeDb } from "../src/lib/db.ts";
 import { kisRequest } from "../src/lib/kis/client.ts";
@@ -25,11 +29,15 @@ const TR_ID = "FHPST01390000";
 const MAX_PAGES = 10;
 
 // 인자가 없으면 오늘과 1년 전 같은 날을 봅니다. 휴장일이면 0건이 정상입니다.
+// 6자리 종목코드를 함께 넣으면 날짜마다 그 종목만 조회합니다.
 const today = kstDate();
-const days = process.argv.length > 2 ? process.argv.slice(2) : [today, addDays(today, -364)];
+const args = process.argv.slice(2);
+const argDays = args.filter((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
+const codes = args.filter((a) => /^[0-9A-Z]{6}$/.test(a));
+const days = argDays.length > 0 ? argDays : [today, addDays(today, -364)];
 
-async function probe(day) {
-  console.log(`\n${"=".repeat(72)}\n${day}\n${"=".repeat(72)}`);
+async function probe(day, code) {
+  console.log(`\n${"=".repeat(72)}\n${day}${code ? ` · ${code}` : " · 전체"}\n${"=".repeat(72)}`);
   const rows = [];
   let trCont = "";
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -44,7 +52,7 @@ async function probe(day) {
           FID_DIV_CLS_CODE: "0", // 0 전체 · 1 상승 · 2 하락
           FID_COND_SCR_DIV_CODE: "20139",
           FID_MRKT_CLS_CODE: "0", // 0 전체 · K 거래소 · Q 코스닥
-          FID_INPUT_ISCD: "",
+          FID_INPUT_ISCD: code,
           FID_RANK_SORT_CLS_CODE: "0", // 0 전체 · 1 정적 · 2 동적 · 3 정적+동적
           FID_INPUT_DATE_1: toCompact(day),
           FID_TRGT_CLS_CODE: "",
@@ -67,12 +75,16 @@ async function probe(day) {
   console.log(`합계 ${rows.length}건`);
   if (rows.length === 0) return;
   console.log(`필드: ${Object.keys(rows[0]).join(", ")}`);
-  console.log("앞 3건 원본:");
-  for (const r of rows.slice(0, 3)) console.log(JSON.stringify(r));
+  // 종목별 조회는 전부, 전체 조회는 앞 3건만 찍습니다.
+  console.log(code ? "전체 원본:" : "앞 3건 원본:");
+  for (const r of code ? rows : rows.slice(0, 3)) console.log(JSON.stringify(r));
 }
 
 try {
-  for (const d of days) await probe(d);
+  for (const d of days) {
+    if (codes.length === 0) await probe(d, "");
+    for (const c of codes) await probe(d, c);
+  }
 } finally {
   await closeDb();
 }
