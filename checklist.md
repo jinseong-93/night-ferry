@@ -46,7 +46,8 @@
 - [x] 로컬에 복원하고 운영 DB 와 건수 대조 — 6개 테이블 일치
 - [x] 대조가 맞으면 Supabase 에서 위 6개 테이블 삭제 — 506MB → 141MB
 - [x] `anon`·`authenticated` 권한 회수, DB 비밀번호 변경 (2026-10-04)
-- [ ] RLS 켜기 — 테이블 소유자가 앱 계정인지 확인한 뒤. 아니면 켜는 순간 앱이 테이블을 못 읽습니다
+- [x] RLS 켜기 — 앱 계정(`postgres`)이 전 테이블 소유자라 정책 없이 켬. 전 테이블 `rowsecurity=true` (2026-10-04)
+- [ ] 쓰지 않는 `nightferry` DB 계정 정리 — 로그인 가능 여부 확인 후
 - [ ] 로컬 `.env.local` 에 `RESEARCH_DATABASE_URL` 추가 → `npm run db:init:research` → `npm run research:sync`
 
 **코드로 할 것**
