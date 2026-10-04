@@ -6,6 +6,7 @@ import { DEFAULT_COST, breakEvenReturn, roundTripCostRate } from "../src/modules
 import { runBacktest, screenerSelector, topByTradeValue } from "../src/modules/backtest/engine.ts";
 import { loadBars, loadStockMeta } from "../src/modules/backtest/store.ts";
 import { loadDisclosureTitles } from "../src/modules/briefing/dart.ts";
+import { loadViMap } from "../src/modules/screener/vi.ts";
 import { DEFAULT_PARAMS } from "../src/modules/screener/params.ts";
 import { RULE_NAMES } from "../src/modules/screener/rules.ts";
 
@@ -73,6 +74,10 @@ try {
   // ── D1 스크리닝 전략 ──────────────────────────────────────────────
   const metaByCode = await loadStockMeta();
   const disclosures = await loadDisclosureTitles(days[0], days[days.length - 1]);
+  // npm run vi:collect 로 모은 VI. 비어 있으면 VI 규칙은 예전처럼 전부 건너뜁니다.
+  const vi = await loadViMap(days[0], days[days.length - 1]);
+  let viChecked = 0, viHit = 0;
+  for (const m of vi.values()) for (const hit of m.values()) { viChecked++; if (hit) viHit++; }
   console.log("\nD1 확정 조건 (docs/DECISIONS.md D1, out-of-sample 검증 통과)");
   console.log("  " + [
     `거래대금 ${Math.round(DEFAULT_PARAMS.minTradeValue / 1e8)}억↑`,
@@ -87,14 +92,16 @@ try {
     `변동폭 ${pct(DEFAULT_PARAMS.maxVolatility)} 미만`,
     "악재공시 없음",
   ].join(" · "));
-  console.log("  ※ VI 는 과거 데이터가 없어 건너뜁니다.\n");
+  console.log(viChecked === 0
+    ? "  ※ VI 데이터가 없어 건너뜁니다. npm run vi:collect 로 모을 수 있습니다.\n"
+    : `  ※ VI 조회 ${viChecked.toLocaleString()}건 중 정규장 발동 ${viHit.toLocaleString()}건 (${pct(viHit / viChecked)}). 조회한 종목에만 작동합니다.\n`);
 
   let totalCand = 0, totalPassed = 0, dayCount = 0;
   const screened = runBacktest({
     days, barsByDay,
     select: screenerSelector({
       params: DEFAULT_PARAMS,
-      metaByCode, barsByDay, days, disclosures,
+      metaByCode, barsByDay, days, disclosures, vi,
       maxPicks: 2,
       onDay: (_d, total, passed) => { totalCand += total; totalPassed += passed; dayCount++; },
     }),
@@ -125,7 +132,7 @@ try {
   for (const bps of [0, 10, 20, 30, 50]) {
     const rr = runBacktest({
       days, barsByDay,
-      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, maxPicks: 2 }),
+      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, vi, maxPicks: 2 }),
       initialCapital: CAPITAL,
       positionSlots: 2,
       sellSlippageBps: bps,
@@ -146,7 +153,7 @@ try {
   const runWith = (disabled) =>
     runBacktest({
       days, barsByDay,
-      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, maxPicks: 2, disabled }),
+      select: screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, vi, maxPicks: 2, disabled }),
       initialCapital: CAPITAL,
       positionSlots: 2,
       sellSlippageBps: 10,

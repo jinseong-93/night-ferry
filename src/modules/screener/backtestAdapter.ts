@@ -33,6 +33,8 @@ export function toScreenInputs(
     disclosures?: ReadonlyMap<string, readonly string[]>;
     /** 종목별 과거 성과. 없으면 과거이력 규칙이 건너뜁니다. */
     past?: PastOutcomes;
+    /** 그날 조회한 종목의 정규장 VI 여부. 조회 안 한 종목은 규칙이 건너뜁니다. */
+    vi?: ReadonlyMap<string, boolean>;
   } = {},
 ): ScreenInput[] {
   // 거래대금 순위는 그날 전체를 봐야 정해집니다. 기록용으로 매깁니다.
@@ -62,8 +64,8 @@ export function toScreenInputs(
       excludedByMaster: meta?.excludedByMaster ?? false,
       pastOutcomes: opts.past?.get(b.code),
       disclosureTitles: opts.disclosures?.get(b.code) ?? (opts.disclosures ? [] : undefined),
-      // 과거 VI 발동 이력이 없습니다. 규칙이 건너뜁니다.
-      hasVi: null,
+      // 조회한 종목만 값이 있습니다. 없으면 "모름"이라 VI 규칙이 건너뜁니다.
+      hasVi: opts.vi?.get(b.code) ?? null,
     });
   }
   return out;

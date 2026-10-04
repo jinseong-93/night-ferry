@@ -36,6 +36,15 @@ describe("toScreenInputs", () => {
     expect(a.close).toBe(11_000);
   });
 
+  it("VI 는 조회한 종목만 값을 갖고, 조회 안 한 종목은 null(모름)이다", () => {
+    const rows = toScreenInputs(today, prev, meta, { vi: new Map([["A", true]]) });
+    expect(rows.find((r) => r.code === "A")!.hasVi).toBe(true);
+    expect(rows.find((r) => r.code === "B")!.hasVi).toBeNull();
+    const none = toScreenInputs(today, prev, meta, { vi: new Map([["A", false]]) });
+    expect(none.find((r) => r.code === "A")!.hasVi).toBe(false);
+    expect(toScreenInputs(today, prev, meta).every((r) => r.hasVi === null)).toBe(true);
+  });
+
   it("전일 종가와 거래량을 붙인다", () => {
     const a = toScreenInputs(today, prev, meta).find((r) => r.code === "A")!;
     expect(a.prevClose).toBe(10_000);

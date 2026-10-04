@@ -134,7 +134,8 @@ const RULES: Rule[] = [
   },
   {
     name: "VI 발동",
-    // 과거 데이터가 없어 백테스트에서는 항상 건너뜁니다. 실시간에서만 작동합니다.
+    // 백테스트는 npm run vi:collect 로 조회한 종목만 판정합니다. 실시간은 아직 넘기는 곳이 없습니다.
+    // 15:30 이전 발동만 셉니다(screener/vi.ts VI_CUTOFF).
     check: (i) => {
       if (i.hasVi === null || i.hasVi === undefined) return "skip";
       return i.hasVi ? "당일 VI 발동" : null;

@@ -21,6 +21,7 @@
     "reason:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/analyze-reason.mjs",
     "backtest:reason": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/backtest-reason.mjs",
     "flows:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/collect-flows.mjs",
+    "vi:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/collect-vi.mjs",
     "flows:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/analyze-flows.mjs",
     "minutes:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/collect-minutes.mjs",
     "exit:analyze": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/analyze-exit.mjs",

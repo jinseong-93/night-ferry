@@ -94,3 +94,27 @@ create table if not exists minute_progress (
   updated_at timestamptz not null default now(),
   primary key (code, trade_day)
 );
+
+-- ── VI 발동 (VI 규칙 검증용) ────────────────────────────────────────────
+
+-- 종목별로 조회한 결과. VI 가 없었어도 0건으로 남겨 "조회 안 함"과 구분합니다.
+-- 전체 목록 조회는 30건에서 잘려 정규장 VI 가 빠지므로 종목별로만 받습니다.
+-- 대상은 VI 를 뺀 나머지 D1 규칙을 모두 통과한 종목입니다(npm run vi:collect).
+create table if not exists vi_checks (
+  trade_day     date not null,
+  code          text not null,
+  events        int not null,         -- 그날 VI 건수 (장 마감 뒤 포함)
+  before_cutoff boolean not null,     -- 15:30 이전 발동이 있었나. 규칙은 이것만 봅니다
+  checked_at    timestamptz not null default now(),
+  primary key (trade_day, code)
+);
+
+create table if not exists vi_events (
+  trade_day  date not null,
+  code       text not null,
+  at         text not null,           -- 발동 시각 HHMMSS
+  kind       text,                    -- 1 정적 · 2 동적 (추정)
+  price      int,
+  deviation  numeric,                 -- 기준가 대비 괴리율(%)
+  primary key (trade_day, code, at)
+);
