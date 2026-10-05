@@ -127,6 +127,30 @@ try {
   if (dayCount > 0) {
     console.log(`  하루 평균: 후보 ${Math.round(totalCand / dayCount)}개 → 통과 ${(totalPassed / dayCount).toFixed(1)}개`);
   }
+  // 연도별. 기간이 길어지면 전체 평균이 한 해(예: 2022 하락장)에 끌려갈 수 있어 따로 봅니다.
+  // 10bp 칸은 매도 슬리피지 0.10% 를 거래마다 뺀 근사치입니다(복리 효과 없음).
+  console.log("\n  연도별 — D1 확정조건 2종목");
+  console.log("  연도".padEnd(8) + "거래".padStart(6) + "승률".padStart(9) + "평균순익".padStart(10) + "10bp".padStart(9) + "중앙값".padStart(9));
+  const byYear = new Map();
+  for (const t of screened.trades) {
+    const y = t.buyDay.slice(0, 4);
+    const list = byYear.get(y);
+    if (list) list.push(t.netReturn);
+    else byYear.set(y, [t.netReturn]);
+  }
+  for (const [y, rs] of [...byYear].sort(([a], [b]) => a.localeCompare(b))) {
+    const sorted = [...rs].sort((a, b) => a - b);
+    const avg = rs.reduce((a, r) => a + r, 0) / rs.length;
+    console.log(
+      `  ${y}`.padEnd(8) +
+        String(rs.length).padStart(6) +
+        pct(rs.filter((r) => r > 0).length / rs.length).padStart(9) +
+        pct(avg).padStart(10) +
+        pct(avg - 0.001).padStart(9) +
+        pct(sorted[Math.floor(sorted.length / 2)]).padStart(9),
+    );
+  }
+
   if (viChecked > 0) {
     const withVi = runBacktest({
       days, barsByDay,
