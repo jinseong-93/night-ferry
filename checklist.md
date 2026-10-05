@@ -83,6 +83,15 @@
 - [x] 본인 PC 실행 → 판단 → `RESEARCH_NOTES.md` 기록 — **기각.** V2(전날 공시) 10bp 0.00%, 두 구간 기준 미달
 - [ ] (몇 달 뒤) 운영 DB 의 15:32 시점 공시로 V1 의 진짜 값 재측정
 
+## 진행 중 — 두 번째 바구니 B: 업종 동반 상승 종가매매 (2026-10-05)
+
+규칙과 판단 기준은 `context-notes.md` 같은 날짜 절에 결과 보기 전에 적었습니다.
+
+- [x] 마스터 파서에 지수업종 대·중·소분류 추가, `stocks` 컬럼 3개 (`schema.sql`)
+- [ ] **운영 DB `npm run db:init` 을 배포보다 먼저** — 안 하면 스크리닝 라우트의 마스터 갱신이 실패합니다(매매는 기존 마스터로 진행)
+- [x] 선정 함수 `backtest/theme.ts` + 테스트, `npm run backtest:theme`
+- [ ] 본인 PC: `stocks:sync` → `db:init:research` → `research:sync` → `backtest:theme` → 판단 → 기록
+
 ## 기한이 있는 것
 
 - [ ] **2027년 매크로 일정 시드** — 이벤트 커버리지가 `2026-12-10` 까지입니다.
