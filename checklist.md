@@ -88,9 +88,11 @@
 규칙과 판단 기준은 `context-notes.md` 같은 날짜 절에 결과 보기 전에 적었습니다.
 
 - [x] 마스터 파서에 지수업종 대·중·소분류 추가, `stocks` 컬럼 3개 (`schema.sql`)
-- [ ] **운영 DB `npm run db:init` 을 배포보다 먼저** — 안 하면 스크리닝 라우트의 마스터 갱신이 실패합니다(매매는 기존 마스터로 진행)
+- [x] **운영 DB `npm run db:init` 을 배포보다 먼저** — 안 하면 스크리닝 라우트의 마스터 갱신이 실패합니다(매매는 기존 마스터로 진행)
 - [x] 선정 함수 `backtest/theme.ts` + 테스트, `npm run backtest:theme`
-- [ ] 본인 PC: `stocks:sync` → `db:init:research` → `research:sync` → `backtest:theme` → 판단 → 기록
+- [x] 본인 PC: `stocks:sync` → `db:init:research` → `research:sync` → `backtest:theme` → 판단 → 기록 — **B1 기준 통과, B2 기각**
+- [ ] D1 + B1 합산 백테스트 (D1 먼저, 남는 자리만 B1)
+- [ ] 실전 계산 가능성 probe — 15:32 에 시장 전체 종목 등락·거래대금을 받을 수 있나
 
 ## 기한이 있는 것
 
