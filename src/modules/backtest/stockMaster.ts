@@ -26,6 +26,10 @@ const URLS: Record<Market, string> = {
 type FieldIndex = {
   /** 증권그룹구분코드. ST=주식, EF=ETF, EN=ETN, RT=리츠, BC/SW/SR/IF/MF=펀드·워런트 */
   groupCode: number;
+  /** 지수업종 대·중·소분류. 공식 kis_kospi_code_mst.py 의 part2_columns 2·3·4번째와 대조했습니다. */
+  sectorL: number;
+  sectorM: number;
+  sectorS: number;
   etp: number;
   spac: number;
   overheated: number;
@@ -73,7 +77,7 @@ const SPECS: Record<Market, Spec> = {
     widths: KOSPI_WIDTHS,
     tailLen: sum(KOSPI_WIDTHS),
     idx: {
-      groupCode: 0, etp: 12, spac: 19, overheated: 22,
+      groupCode: 0, sectorL: 2, sectorM: 3, sectorS: 4, etp: 12, spac: 19, overheated: 22,
       suspended: 34, liquidating: 35, managed: 36,
       warnLevel: 37, warnPending: 38, unfaithful: 39,
       parValue: 48, listedDate: 49, listedShares: 50,
@@ -84,7 +88,7 @@ const SPECS: Record<Market, Spec> = {
     widths: KOSDAQ_WIDTHS,
     tailLen: sum(KOSDAQ_WIDTHS),
     idx: {
-      groupCode: 0, etp: 8, spac: 14, overheated: 17, alertKosdaq: 20,
+      groupCode: 0, sectorL: 2, sectorM: 3, sectorS: 4, etp: 8, spac: 14, overheated: 17, alertKosdaq: 20,
       suspended: 29, liquidating: 30, managed: 31,
       warnLevel: 32, warnPending: 33, unfaithful: 34,
       parValue: 43, listedDate: 44, listedShares: 45,
@@ -99,6 +103,10 @@ export type StockRow = {
   market: Market;
   /** 증권그룹구분코드. 일반 주식은 "ST" 입니다. */
   groupCode: string;
+  /** 지수업종 대·중·소분류 코드. "0000" 은 미분류라 null 로 둡니다. */
+  sectorL: string | null;
+  sectorM: string | null;
+  sectorS: string | null;
   isSpac: boolean;
   isPreferred: boolean;
   isEtp: boolean;
@@ -136,6 +144,8 @@ const num = (v: string | undefined): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+const sector = (v: string | undefined): string | null => (v && /[1-9]/.test(v) ? v : null);
+
 const toDate = (v: string | undefined): string | null =>
   v && /^\d{8}$/.test(v) ? `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}` : null;
 
@@ -166,6 +176,9 @@ export function parseMaster(text: string, market: Market): StockRow[] {
       name: head.slice(21).trim(),
       market,
       groupCode: f[i.groupCode] ?? "",
+      sectorL: sector(f[i.sectorL]),
+      sectorM: sector(f[i.sectorM]),
+      sectorS: sector(f[i.sectorS]),
       isSpac: yes(f[i.spac]),
       isPreferred: yes(f[i.preferred]),
       // ETP 플래그는 믿을 수 없습니다. ETF 가 전부 false 로 나옵니다.

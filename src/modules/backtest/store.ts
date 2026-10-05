@@ -18,6 +18,9 @@ export async function saveStocks(rows: readonly StockRow[]): Promise<number> {
       name: s.name,
       market: s.market,
       group_code: s.groupCode,
+      sector_l: s.sectorL,
+      sector_m: s.sectorM,
+      sector_s: s.sectorS,
       is_spac: s.isSpac,
       is_preferred: s.isPreferred,
       is_etp: s.isEtp,
@@ -37,6 +40,7 @@ export async function saveStocks(rows: readonly StockRow[]): Promise<number> {
       insert into stocks ${sql(chunk)}
       on conflict (code) do update set
         name = excluded.name, market = excluded.market, group_code = excluded.group_code,
+        sector_l = excluded.sector_l, sector_m = excluded.sector_m, sector_s = excluded.sector_s,
         is_spac = excluded.is_spac, is_preferred = excluded.is_preferred, is_etp = excluded.is_etp,
         is_managed = excluded.is_managed, is_suspended = excluded.is_suspended,
         is_liquidating = excluded.is_liquidating, warn_level = excluded.warn_level,
@@ -178,4 +182,15 @@ export async function loadStockMeta(): Promise<Map<string, StockMeta>> {
       },
     ]),
   );
+}
+
+export type Sectors = { l: string | null; m: string | null; s: string | null };
+
+/** 종목별 지수업종 대·중·소분류. 업종 동반 상승 연구에 씁니다. 지금 마스터 값입니다. */
+export async function loadSectors(): Promise<Map<string, Sectors>> {
+  const sql = db();
+  const rows = await sql<{ code: string; l: string | null; m: string | null; s: string | null }[]>`
+    select code, sector_l as l, sector_m as m, sector_s as s from stocks
+  `;
+  return new Map(rows.map((r) => [r.code, { l: r.l, m: r.m, s: r.s }]));
 }

@@ -15,6 +15,7 @@ function buildLine(opts: {
   상장일자?: string;
   상장주수?: string;
   시가총액?: string;
+  업종?: [string, string, string];
 }): string {
   const W = [
     2, 1, 4, 4, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -27,6 +28,7 @@ function buildLine(opts: {
     f[i] = v.padStart(W[i]!, "0").slice(0, W[i]!);
   };
   f[0] = (opts.groupCode ?? "ST").padEnd(2).slice(0, 2);
+  if (opts.업종) { put(2, opts.업종[0]); put(3, opts.업종[1]); put(4, opts.업종[2]); }
   put(34, opts.거래정지 ?? "N");
   put(35, "N");
   put(36, opts.관리종목 ?? "N");
@@ -69,6 +71,15 @@ describe("parseMaster", () => {
 
     const reit = parseMaster(buildLine({ code: "0030R0", name: "대신밸류리츠", groupCode: "RT" }), "KOSPI")[0]!;
     expect(isExcludedByMaster(reit)).toBe(true);
+  });
+
+  it("지수업종 대·중·소분류를 읽고, 0000 은 미분류(null)로 둔다", () => {
+    const r = parseMaster(buildLine({ code: "005930", name: "삼성전자", 업종: ["0001", "0013", "0000"] }), "KOSPI")[0]!;
+    expect(r.sectorL).toBe("0001");
+    expect(r.sectorM).toBe("0013");
+    expect(r.sectorS).toBeNull();
+    // 업종 필드가 앞쪽에 있어 뒤 필드 위치를 밀지 않는지 함께 확인합니다.
+    expect(r.marketCap).toBe(16_164_960);
   });
 
   it("일반 주식은 통과시킨다", () => {
