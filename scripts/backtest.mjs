@@ -7,6 +7,7 @@ import { runBacktest, screenerSelector, topByTradeValue } from "../src/modules/b
 import { loadBars, loadStockMeta } from "../src/modules/backtest/store.ts";
 import { loadDisclosureTitles } from "../src/modules/briefing/dart.ts";
 import { loadViMap } from "../src/modules/screener/vi.ts";
+import { OBV_HIGH, OBV_UP, obvSignals } from "../src/modules/backtest/obv.ts";
 import { DEFAULT_PARAMS } from "../src/modules/screener/params.ts";
 import { RULE_NAMES } from "../src/modules/screener/rules.ts";
 
@@ -162,6 +163,59 @@ try {
       `  비교: VI 규칙을 켜면 ${pct(withVi.totalReturn)} · ${withVi.tradeCount}건 · 승률 ${pct(withVi.winRate)} · 평균순익 ${pct(withVi.avgNetReturn)}` +
         ` (조회 ${viChecked.toLocaleString()}건 중 정규장 VI ${viHit.toLocaleString()}건)`,
     );
+  }
+
+  // ── OBV 비교 (연구용, D1 에 없음) ──────────────────────────────────
+  // D1 통과 종목 중 OBV 조건을 만족하는 것만 남겨 거래대금 순 2종목을 고릅니다.
+  // 변형은 결과를 보기 전에 두 개로 정했습니다(context-notes 2026-10-05).
+  // 두 구간 모두에서 나아져야 의미가 있다고 봅니다. 한쪽만 좋으면 그 구간에 맞은 것입니다.
+  {
+    const SPLIT = "2024-09-24"; // D1 을 정하기 전/후
+    const dayIndex = new Map(days.map((d, i) => [d, i]));
+    const series = new Map();
+    for (const [i, d] of days.entries()) {
+      for (const b of barsByDay.get(d) ?? []) {
+        let x = series.get(b.code);
+        if (!x) { x = { idx: [], pts: [] }; series.set(b.code, x); }
+        x.idx.push(i);
+        x.pts.push({ close: b.close, volume: b.volume });
+      }
+    }
+    const obvBits = new Map();
+    for (const [code, x] of series) {
+      const sig = obvSignals(x.pts, 20);
+      const arr = new Uint8Array(days.length);
+      x.idx.forEach((di, k) => { arr[di] = sig[k]; });
+      obvBits.set(code, arr);
+    }
+    series.clear();
+
+    const avgOf = (ts) => (ts.length ? pct(ts.reduce((a, t) => a + t.netReturn, 0) / ts.length) : "-");
+    const line = (label, r) => {
+      const before = r.trades.filter((t) => t.buyDay < SPLIT);
+      const after = r.trades.filter((t) => t.buyDay >= SPLIT);
+      console.log(
+        `  ${label.padEnd(18)}${String(r.tradeCount).padStart(6)}건  승률 ${pct(r.winRate).padStart(7)}  평균 ${pct(r.avgNetReturn).padStart(6)}` +
+          `  | ~2024-09 ${String(before.length).padStart(4)}건 ${avgOf(before).padStart(6)}  · 2024-09~ ${String(after.length).padStart(4)}건 ${avgOf(after).padStart(6)}`,
+      );
+    };
+
+    console.log("\nOBV 비교 — D1 확정조건 2종목에 OBV 조건을 얹었을 때 (0bp)");
+    line("D1 그대로", screened);
+    for (const [label, bit] of [["+ OBV 20일 상승", OBV_UP], ["+ OBV 20일 신고가", OBV_HIGH]]) {
+      const all = screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, maxPicks: Number.POSITIVE_INFINITY });
+      const r = runBacktest({
+        days, barsByDay,
+        // OBV 를 계산할 과거(20거래일)가 없는 종목은 조건 불충족으로 봅니다.
+        select: (bars, day) => {
+          const di = dayIndex.get(day);
+          return all(bars, day).filter((pk) => ((obvBits.get(pk.code)?.[di] ?? 0) & bit) !== 0).slice(0, 2);
+        },
+        initialCapital: CAPITAL,
+        positionSlots: 2,
+      });
+      line(label, r);
+    }
   }
 
   // ── 슬리피지 민감도 ───────────────────────────────────────────────
