@@ -92,8 +92,8 @@
 - [x] 선정 함수 `backtest/theme.ts` + 테스트, `npm run backtest:theme`
 - [x] 본인 PC: `stocks:sync` → `db:init:research` → `research:sync` → `backtest:theme` → 판단 → 기록 — **B1 기준 통과, B2 기각**
 - [x] D1 + B1 합산 백테스트 스크립트 `npm run backtest:combo` — 기준은 `context-notes.md` 에 먼저 고정
-- [ ] 본인 PC: `npm run backtest:combo` → 판단 → 기록
-- [ ] 실전 계산 가능성 probe — 15:32 에 시장 전체 종목 등락·거래대금을 받을 수 있나
+- [x] 본인 PC: `npm run backtest:combo` → 판단 → 기록 — **기각.** 합산 MDD(10bp) 36.9% 로 기준(18%) 미달
+- [x] ~~실전 계산 가능성 probe~~ — B 기각으로 필요 없어짐
 
 ## 기한이 있는 것
 
