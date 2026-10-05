@@ -91,7 +91,8 @@
 - [x] **운영 DB `npm run db:init` 을 배포보다 먼저** — 안 하면 스크리닝 라우트의 마스터 갱신이 실패합니다(매매는 기존 마스터로 진행)
 - [x] 선정 함수 `backtest/theme.ts` + 테스트, `npm run backtest:theme`
 - [x] 본인 PC: `stocks:sync` → `db:init:research` → `research:sync` → `backtest:theme` → 판단 → 기록 — **B1 기준 통과, B2 기각**
-- [ ] D1 + B1 합산 백테스트 (D1 먼저, 남는 자리만 B1)
+- [x] D1 + B1 합산 백테스트 스크립트 `npm run backtest:combo` — 기준은 `context-notes.md` 에 먼저 고정
+- [ ] 본인 PC: `npm run backtest:combo` → 판단 → 기록
 - [ ] 실전 계산 가능성 probe — 15:32 에 시장 전체 종목 등락·거래대금을 받을 수 있나
 
 ## 기한이 있는 것
