@@ -173,6 +173,9 @@ if (decision.pause) { /* 텔레그램으로 이유를 알리고 매수하지 않
 **나누는 기준은 "실전 런타임이 읽느냐"입니다.** 과거 데이터라도 `next_day_outcome` 처럼 실전 규칙이 읽으면 운영 DB 에 둡니다.
 연구 스크립트는 `scripts/research-env.mjs` 를 거쳐 `RESEARCH_DATABASE_URL` 로 붙습니다. 그 값이 없으면 운영 DB 로 떨어지지 않고 멈춥니다.
 **운영 DB 에 연구 테이블을 다시 만들지 마세요.** 2026-10-03 에 한도(500MB)를 넘겨 옮겼습니다. 근거는 `context-notes.md` 같은 날짜 절.
+
+**운영 DB 의 모든 테이블은 RLS 가 켜져 있고 정책이 없습니다.** 앱은 테이블 소유자인 `postgres` 로 붙어 RLS 를 거치지 않고, Supabase API 공개 계정(`anon`·`authenticated`)은 권한 회수와 RLS 로 이중으로 막혀 있습니다.
+**새 테이블은 RLS 가 꺼진 채 생깁니다.** `schema.sql` 에 테이블을 추가해 `db:init` 했다면 운영 DB 에서 `alter table public.<이름> enable row level security;` 를 실행하세요. 앱 계정을 `postgres` 가 아닌 것으로 바꾸면 그 계정용 정책이 먼저 필요합니다. 없으면 앱이 테이블을 못 읽습니다.
 키 발급은 `docs/SETUP_API_KEYS.md` 를 보세요.
 
 ---

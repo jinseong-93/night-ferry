@@ -1,4 +1,4 @@
-// 백테스트를 돌려 결과를 출력합니다. 실행: npm run backtest
+// 백테스트를 돌려 결과를 출력합니다. 실행: npm run backtest [-- 시작일 종료일]
 //
 // 핵심 질문: 종가에 사서 다음 날 시가에 팔면, 왕복 비용을 빼고도 플러스인가?
 import { closeDb } from "../src/lib/db.ts";
@@ -7,6 +7,7 @@ import { runBacktest, screenerSelector, topByTradeValue } from "../src/modules/b
 import { loadBars, loadStockMeta } from "../src/modules/backtest/store.ts";
 import { loadDisclosureTitles } from "../src/modules/briefing/dart.ts";
 import { loadViMap } from "../src/modules/screener/vi.ts";
+import { OBV_HIGH, OBV_UP, obvSignals } from "../src/modules/backtest/obv.ts";
 import { DEFAULT_PARAMS } from "../src/modules/screener/params.ts";
 import { RULE_NAMES } from "../src/modules/screener/rules.ts";
 
@@ -19,7 +20,10 @@ const pct = (v) => `${(v * 100).toFixed(2)}%`;
 const won = (v) => `${Math.round(v).toLocaleString()}원`;
 
 try {
-  const { days, barsByDay } = await loadBars("2000-01-01", "2099-12-31");
+  // 범위를 주면 그 구간만 봅니다. 과거 이력 규칙도 그 시작일부터 새로 쌓입니다.
+  // 새 검증 구간(2020-01 ~ 2024-09)을 따로 볼 때 씁니다.
+  const [fromArg, toArg] = process.argv.slice(2);
+  const { days, barsByDay } = await loadBars(fromArg ?? "2000-01-01", toArg ?? "2099-12-31");
   if (days.length < 2) {
     console.error("일봉 데이터가 부족합니다. npm run prices:collect 를 먼저 실행하세요.");
     process.exit(1);
@@ -124,6 +128,30 @@ try {
   if (dayCount > 0) {
     console.log(`  하루 평균: 후보 ${Math.round(totalCand / dayCount)}개 → 통과 ${(totalPassed / dayCount).toFixed(1)}개`);
   }
+  // 연도별. 기간이 길어지면 전체 평균이 한 해(예: 2022 하락장)에 끌려갈 수 있어 따로 봅니다.
+  // 10bp 칸은 매도 슬리피지 0.10% 를 거래마다 뺀 근사치입니다(복리 효과 없음).
+  console.log("\n  연도별 — D1 확정조건 2종목");
+  console.log("  연도".padEnd(8) + "거래".padStart(6) + "승률".padStart(9) + "평균순익".padStart(10) + "10bp".padStart(9) + "중앙값".padStart(9));
+  const byYear = new Map();
+  for (const t of screened.trades) {
+    const y = t.buyDay.slice(0, 4);
+    const list = byYear.get(y);
+    if (list) list.push(t.netReturn);
+    else byYear.set(y, [t.netReturn]);
+  }
+  for (const [y, rs] of [...byYear].sort(([a], [b]) => a.localeCompare(b))) {
+    const sorted = [...rs].sort((a, b) => a - b);
+    const avg = rs.reduce((a, r) => a + r, 0) / rs.length;
+    console.log(
+      `  ${y}`.padEnd(8) +
+        String(rs.length).padStart(6) +
+        pct(rs.filter((r) => r > 0).length / rs.length).padStart(9) +
+        pct(avg).padStart(10) +
+        pct(avg - 0.001).padStart(9) +
+        pct(sorted[Math.floor(sorted.length / 2)]).padStart(9),
+    );
+  }
+
   if (viChecked > 0) {
     const withVi = runBacktest({
       days, barsByDay,
@@ -135,6 +163,59 @@ try {
       `  비교: VI 규칙을 켜면 ${pct(withVi.totalReturn)} · ${withVi.tradeCount}건 · 승률 ${pct(withVi.winRate)} · 평균순익 ${pct(withVi.avgNetReturn)}` +
         ` (조회 ${viChecked.toLocaleString()}건 중 정규장 VI ${viHit.toLocaleString()}건)`,
     );
+  }
+
+  // ── OBV 비교 (연구용, D1 에 없음) ──────────────────────────────────
+  // D1 통과 종목 중 OBV 조건을 만족하는 것만 남겨 거래대금 순 2종목을 고릅니다.
+  // 변형은 결과를 보기 전에 두 개로 정했습니다(context-notes 2026-10-05).
+  // 두 구간 모두에서 나아져야 의미가 있다고 봅니다. 한쪽만 좋으면 그 구간에 맞은 것입니다.
+  {
+    const SPLIT = "2024-09-24"; // D1 을 정하기 전/후
+    const dayIndex = new Map(days.map((d, i) => [d, i]));
+    const series = new Map();
+    for (const [i, d] of days.entries()) {
+      for (const b of barsByDay.get(d) ?? []) {
+        let x = series.get(b.code);
+        if (!x) { x = { idx: [], pts: [] }; series.set(b.code, x); }
+        x.idx.push(i);
+        x.pts.push({ close: b.close, volume: b.volume });
+      }
+    }
+    const obvBits = new Map();
+    for (const [code, x] of series) {
+      const sig = obvSignals(x.pts, 20);
+      const arr = new Uint8Array(days.length);
+      x.idx.forEach((di, k) => { arr[di] = sig[k]; });
+      obvBits.set(code, arr);
+    }
+    series.clear();
+
+    const avgOf = (ts) => (ts.length ? pct(ts.reduce((a, t) => a + t.netReturn, 0) / ts.length) : "-");
+    const line = (label, r) => {
+      const before = r.trades.filter((t) => t.buyDay < SPLIT);
+      const after = r.trades.filter((t) => t.buyDay >= SPLIT);
+      console.log(
+        `  ${label.padEnd(18)}${String(r.tradeCount).padStart(6)}건  승률 ${pct(r.winRate).padStart(7)}  평균 ${pct(r.avgNetReturn).padStart(6)}` +
+          `  | ~2024-09 ${String(before.length).padStart(4)}건 ${avgOf(before).padStart(6)}  · 2024-09~ ${String(after.length).padStart(4)}건 ${avgOf(after).padStart(6)}`,
+      );
+    };
+
+    console.log("\nOBV 비교 — D1 확정조건 2종목에 OBV 조건을 얹었을 때 (0bp)");
+    line("D1 그대로", screened);
+    for (const [label, bit] of [["+ OBV 20일 상승", OBV_UP], ["+ OBV 20일 신고가", OBV_HIGH]]) {
+      const all = screenerSelector({ params: DEFAULT_PARAMS, metaByCode, barsByDay, days, disclosures, maxPicks: Number.POSITIVE_INFINITY });
+      const r = runBacktest({
+        days, barsByDay,
+        // OBV 를 계산할 과거(20거래일)가 없는 종목은 조건 불충족으로 봅니다.
+        select: (bars, day) => {
+          const di = dayIndex.get(day);
+          return all(bars, day).filter((pk) => ((obvBits.get(pk.code)?.[di] ?? 0) & bit) !== 0).slice(0, 2);
+        },
+        initialCapital: CAPITAL,
+        positionSlots: 2,
+      });
+      line(label, r);
+    }
   }
 
   // ── 슬리피지 민감도 ───────────────────────────────────────────────

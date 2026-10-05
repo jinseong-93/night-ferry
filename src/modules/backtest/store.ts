@@ -93,6 +93,8 @@ export async function loadBars(
   for (let cursor: string = range.a; cursor <= last; ) {
     // 한 달씩. 상한은 **배타적**입니다.
     // 포함으로 두면 경계 날짜가 두 청크에 모두 들어가 그날 일봉이 두 번 쌓입니다.
+    // 마지막 청크는 toDay 를 넘을 수 있어 따로 막습니다. 빠뜨렸을 때 2024-09-23 까지로 준
+    // 검증 구간에 2024-09-30 까지 섞여 들어갔습니다(2026-10-05).
     const d = new Date(`${cursor}T00:00:00Z`);
     d.setUTCMonth(d.getUTCMonth() + 1);
     const next = d.toISOString().slice(0, 10);
@@ -102,7 +104,7 @@ export async function loadBars(
           select p.code, s.market, to_char(p.trade_day,'YYYY-MM-DD') as trade_day,
                  p.open, p.high, p.low, p.close, p.volume, p.trade_value
           from daily_prices p join stocks s on s.code = p.code
-          where p.trade_day >= ${cursor} and p.trade_day < ${next}
+          where p.trade_day >= ${cursor} and p.trade_day < ${next} and p.trade_day <= ${toDay}
             and s.group_code = 'ST' and not s.is_preferred and not s.is_spac
             and not s.is_managed and not s.is_suspended and not s.is_liquidating
             and s.warn_level is null`
@@ -110,7 +112,7 @@ export async function loadBars(
           select p.code, s.market, to_char(p.trade_day,'YYYY-MM-DD') as trade_day,
                  p.open, p.high, p.low, p.close, p.volume, p.trade_value
           from daily_prices p join stocks s on s.code = p.code
-          where p.trade_day >= ${cursor} and p.trade_day < ${next}
+          where p.trade_day >= ${cursor} and p.trade_day < ${next} and p.trade_day <= ${toDay}
             and s.group_code = 'ST' and not s.is_preferred and not s.is_spac`;
 
     for (const r of rows) {
