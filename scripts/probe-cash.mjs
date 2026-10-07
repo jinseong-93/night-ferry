@@ -6,6 +6,7 @@
 import { closeDb, db } from "../src/lib/db.ts";
 import { kisRequest } from "../src/lib/kis/client.ts";
 import { getConfig } from "../src/lib/config.ts";
+import { KisBroker } from "../src/lib/broker/kis.ts";
 
 const c = getConfig();
 const acct = { CANO: c.accountNo, ACNT_PRDT_CD: c.accountProduct };
@@ -52,6 +53,27 @@ try {
     const t = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(l.created_at);
     console.log(`  ${t} ${l.trigger.padEnd(12)} ${l.status.padEnd(6)} ${String(l.message).slice(0, 140)}`);
   }
+
+  console.log("\n[4] 봇 주문 기록 (orders, 2026-09-28 이후)");
+  const orders = await db()`
+    select krx_day::text as day, symbol, side, qty, ref_price, status, dry_run, filled_qty, filled_price, error, created_at
+    from orders where krx_day >= '2026-09-28' order by created_at
+  `;
+  if (orders.length === 0) console.log("  없음");
+  for (const o of orders) {
+    const t = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(o.created_at);
+    console.log(`  ${o.day} ${t} ${o.side.padEnd(4)} ${o.symbol} ${String(o.qty).padStart(4)}주 ${o.status.padEnd(9)}${o.dry_run ? " dry" : ""} 체결 ${o.filled_qty ?? "-"}주 @ ${o.filled_price ?? "-"}${o.error ? ` · ${String(o.error).slice(0, 80)}` : ""}`);
+  }
+
+  console.log("\n[5] 증권사 체결 내역 (2026-09-28 ~ 오늘, 봇·수동 모두)");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const fills = await new KisBroker().getFills("2026-09-28", today);
+  if (fills.length === 0) console.log("  없음");
+  for (const f of fills) console.log(`  ${f.day} ${f.side.padEnd(4)} ${f.symbol} ${f.name.slice(0, 10).padEnd(10)} ${String(f.qty).padStart(4)}주 @ ${won(f.price)} = ${won(f.amount)}`);
+
+  console.log("\n[6] 승인 상태 (approvals, 최근 7건)");
+  const ap = await db()`select krx_day::text as day, status, jsonb_array_length(candidates) as n, approved, decided_at from approvals order by krx_day desc limit 7`;
+  for (const a of ap) console.log(`  ${a.day} ${a.status.padEnd(9)} 후보 ${a.n} · 승인 ${a.approved ? JSON.stringify(a.approved) : "-"}`);
 } finally {
   await closeDb();
 }
