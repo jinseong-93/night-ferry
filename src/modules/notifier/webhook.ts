@@ -22,6 +22,15 @@ export type Update = {
   };
 };
 
+/**
+ * 테마 스윙 처리 함수. notifier 가 swing 모듈을 직접 부르지 않도록 라우트가 넣어 줍니다(의존 방향).
+ * 넣지 않으면 sw: 버튼과 /swing 명령은 무시됩니다.
+ */
+export type SwingHandlers = {
+  callback: (data: string, today: string) => Promise<{ answer: string; reply: string | null }>;
+  command: (cmd: string) => Promise<string | null>;
+};
+
 export type HandleResult =
   | { handled: false; why: string }
   | { handled: true; action: string };
@@ -69,10 +78,20 @@ async function botEnabled(): Promise<boolean> {
  */
 export async function handleUpdate(
   u: Update,
-  deps: { today: string; onBalance?: () => Promise<string> },
+  deps: { today: string; onBalance?: () => Promise<string>; swing?: SwingHandlers },
 ): Promise<HandleResult> {
   if (!isOwner(u)) return ignored("본인 chat_id 가 아닙니다");
 
+  if (u.callback_query?.data?.startsWith("sw:")) {
+    if (!deps.swing) {
+      await answerCallback(u.callback_query.id);
+      return ignored("테마 스윙 처리 함수 없음");
+    }
+    const r = await deps.swing.callback(u.callback_query.data, deps.today);
+    await answerCallback(u.callback_query.id, r.answer);
+    if (r.reply) await sendMessage(r.reply);
+    return { handled: true, action: `swing:${r.answer}` };
+  }
   if (u.callback_query) return handleCallback(u.callback_query, deps.today);
   if (u.message?.text) return handleCommand(u.message.text.trim(), deps);
   return ignored("처리 대상이 아닌 업데이트");
@@ -119,9 +138,16 @@ async function handleCallback(
 
 async function handleCommand(
   text: string,
-  deps: { onBalance?: () => Promise<string> },
+  deps: { onBalance?: () => Promise<string>; swing?: SwingHandlers },
 ): Promise<HandleResult> {
   const cmd = text.split(/\s+/)[0]?.toLowerCase() ?? "";
+
+  if (cmd.startsWith("/swing") && deps.swing) {
+    const reply = await deps.swing.command(cmd);
+    if (reply === null) return ignored(`알 수 없는 명령: ${cmd}`);
+    await sendMessage(reply);
+    return { handled: true, action: cmd.slice(1) };
+  }
 
   switch (cmd) {
     case "/start":
@@ -156,7 +182,8 @@ async function handleCommand(
     case "/help":
       await sendMessage(
         ["밤배 명령", "", "/start   자동매매 켜기", "/stop    자동매매 끄기",
-         "/status  현재 상태", "/balance 잔고 조회"].join("\n"),
+         "/status  현재 상태", "/balance 잔고 조회", "",
+         "/swing         테마 스윙 상태", "/swing_pause   테마 스윙 신규 매수 멈춤", "/swing_resume  다시 켜기"].join("\n"),
       );
       return { handled: true, action: "help" };
 

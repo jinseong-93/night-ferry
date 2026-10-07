@@ -28,12 +28,16 @@ export function GET() {
       dart: has("DART_API_KEY"),
       naver: has("NAVER_CLIENT_ID") && has("NAVER_CLIENT_SECRET"),
       anthropic: has("ANTHROPIC_API_KEY"),
+      // 테마 스윙 계좌(docs/THEME_PLAN.md). 없으면 테마 스윙만 멈추고 D1 은 돕니다.
+      swing: has("KIS_SWING_APP_KEY") && has("KIS_SWING_APP_SECRET") && has("KIS_SWING_ACCOUNT_NO"),
     },
     // 잠금 상태도 눈으로 확인합니다. 값 자체가 비밀이 아닙니다.
     locks: {
       mode: process.env["KIS_MODE"] ?? "(미설정)",
       dryRun: process.env["DRY_RUN"] ?? "(미설정)",
       allowRealTrading: process.env["ALLOW_REAL_TRADING"] ?? "(미설정)",
+      swingDryRun: process.env["SWING_DRY_RUN"] ?? "(미설정)",
+      swingAllowRealTrading: process.env["SWING_ALLOW_REAL_TRADING"] ?? "(미설정)",
     },
   });
 }

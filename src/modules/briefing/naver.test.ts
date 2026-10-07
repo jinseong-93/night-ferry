@@ -1,6 +1,6 @@
 // 네이버 응답 정리. 태그와 엔티티를 그대로 두면 LLM 입력이 지저분해집니다.
 import { describe, expect, it } from "vitest";
-import { clean, toKstDay } from "@/modules/briefing/naver";
+import { clean, inRange, toKstDay } from "@/modules/briefing/naver";
 
 describe("clean", () => {
   it("검색어 강조 태그를 지웁니다", () => {
@@ -34,4 +34,17 @@ describe("toKstDay", () => {
   it("파싱할 수 없으면 null 입니다", () => {
     expect(toKstDay("어제")).toBeNull();
   });
+});
+
+describe("inRange", () => {
+  it("fromDay 가 없으면 그날 하루만", () => {
+    expect(inRange("2026-10-07", "2026-10-07")).toBe(true);
+    expect(inRange("2026-10-06", "2026-10-07")).toBe(false);
+  });
+  it("fromDay 가 있으면 그 사이 — 미래 기사(날짜 오류)는 뺀다", () => {
+    expect(inRange("2026-10-05", "2026-10-07", "2026-10-05")).toBe(true);
+    expect(inRange("2026-10-04", "2026-10-07", "2026-10-05")).toBe(false);
+    expect(inRange("2026-10-08", "2026-10-07", "2026-10-05")).toBe(false);
+  });
+  it("날짜를 모르면 뺀다", () => expect(inRange(null, "2026-10-07", "2026-10-05")).toBe(false));
 });

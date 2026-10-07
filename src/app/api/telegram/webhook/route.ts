@@ -7,6 +7,7 @@ import { KisBroker } from "@/lib/broker/kis";
 import { writeLog } from "@/lib/db";
 import { kstDate } from "@/lib/market";
 import { balanceMessage, handleUpdate, verifySecret, type Update } from "@/modules/notifier";
+import { handleSwingCallback, handleSwingCommand } from "@/modules/swing/telegram";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -33,6 +34,7 @@ export async function POST(req: NextRequest) {
         const b = await new KisBroker().getBalance();
         return balanceMessage(b.cash, b.holdings);
       },
+      swing: { callback: handleSwingCallback, command: handleSwingCommand },
     });
     if (!r.handled) await writeLog("telegram", "skipped", r.why);
     else await writeLog("telegram", "done", r.action);

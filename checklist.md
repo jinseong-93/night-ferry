@@ -109,7 +109,16 @@
 - [x] S0 본인: 테마 계좌 개설 → 그 계좌용 실전 앱키 발급, `.env.local` 에 `KIS_SWING_*` (2026-10-07)
 - [ ] S0 probe — 간밤 미국 지수(KIS 해외 시세) · `npm run probe:swing`
 - [ ] S0 probe — `npm run probe:swing -- <싼 종목> --send` (정규장) · **스톱지정가 매도** 주문 구분·조건가격·접수 시각·유효 기간·취소. 안 되면 5분 감시로
-- [ ] S2 08:00 분석 · 추천 · 매수 승인 · 주문 · 스톱 손절 + 10분 안전망 · 시간 청산 · 누적 손실 정지 · 기록
+- [x] S2-1 테마 계좌 설정·잠금(`getSwingConfig`), 토큰 캐시 계좌별 분리, `KisBroker(계좌)`
+- [x] S2-2 테이블 5개(`swing_settings`·`swing_briefs`·`swing_picks`·`swing_positions`·`swing_orders`), RLS 를 schema.sql 에서 켬
+- [ ] **운영 DB `npm run db:init`** — S2 배포 전에 (본인)
+- [x] S2-3 판단 규칙 `swing/rules.ts` — 손절·목표·매수가 자르기, 호가 단위, 주수, 자리·테마·재진입, 정지, 시간 청산일 (테스트 22)
+- [x] S2-4 08:00 분석 `/api/cron/swing-brief` — 입력 수집·평가액 정지·LLM·제안 검증·저장·추천 메시지, `sw:` 버튼·`/swing` 명령
+- [x] S2-5 09:00~10:00 매수 · 체결 확인 · 같은 회차에 스톱(거부 시 5분 감시 전환)
+- [x] S2-6 장중 `/api/cron/swing-tick` 5분 · 갭 하락 시장가 손절 · 목표가 알림 [지금 팔기] · 5거래일째 15:10 시간 청산 · 계좌에 없으면 청산 처리
+- [x] S2-7 15:42 일일 요약 `/api/cron/swing-summary`, `/api/health` 에 테마 계좌·잠금, `DEPLOY.md` 10절
+- [ ] **배포 (본인)** — 운영 `db:init` → Vercel 환경변수 6개 → 재배포 → `/api/health` → cron-job.org 3개 → 테마 계좌 입금
+- [ ] 첫 실전 매매 뒤 스톱지정가 코드(22) 확정 → `docs/troubleshooting/`
 - [ ] S3 교체 제안 · 목표가 알림 · 비공개 화면 · 건너뛴 추천 채점
 - [ ] S4 청산 20건/4주 첫 평가
 

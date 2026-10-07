@@ -2,7 +2,7 @@
 //
 // ⚠️ 이 파일은 실전 주문을 냅니다. 안전장치는 trading 모듈이 담당하고,
 //    여기서는 "시키면 보낸다"만 합니다. 직접 호출하지 마세요.
-import { getConfig } from "@/lib/config";
+import { getConfig, type KisAccount } from "@/lib/config";
 import { toCompact } from "@/modules/calendar/date";
 import { kisRequest } from "@/lib/kis/client";
 import type { Balance, Broker, Holding, OrderRequest, OrderResult } from "@/lib/broker/types";
@@ -54,7 +54,39 @@ export const ORD_DVSN = {
    * 제도가 또 바뀌면 KIS_ORD_DVSN_CLOSE 로 덮어쓸 수 있게 열어 둡니다.
    */
   시간외종가: process.env["KIS_ORD_DVSN_CLOSE"] ?? "06",
+  /**
+   * 스톱지정가 (테마 스윙 손절). **미확인입니다.**
+   *
+   * 공식 저장소(koreainvestment/open-trading-api)로 확인한 것은 주문 API 에 조건가격(CNDT_PRIC,
+   * "스탑지정가호가 주문 시 사용") 필드가 있다는 것까지입니다. 코드 값은 어디에도 없어 "22" 로 시작합니다.
+   * 첫 손절 주문의 응답으로 확정합니다. 거부되면 그 종목은 5분 감시로 넘어갑니다(swing/tick.ts).
+   * KIS_ORD_DVSN_STOP 으로 덮어쓸 수 있습니다.
+   */
+  스톱지정가: process.env["KIS_ORD_DVSN_STOP"] ?? "22",
 } as const;
+
+const CANCEL_PATH = "/uapi/domestic-stock/v1/trading/order-rvsecncl";
+const TR_CANCEL = { real: "TTTC0013U", paper: "VTTC0013U" } as const;
+const OPEN_ORDERS_PATH = "/uapi/domestic-stock/v1/trading/inquire-psbl-rvsecncl";
+/** 정정취소가능주문조회. 모의투자는 지원하지 않는 API 입니다. */
+const TR_OPEN_ORDERS = "TTTC0084R";
+
+export type OpenOrder = {
+  orderNo: string;
+  orgNo: string;
+  symbol: string;
+  side: "buy" | "sell";
+  /** 정정·취소 가능 수량(= 미체결 잔량) */
+  remaining: number;
+  /** 스톱지정가 조건가격. 스톱 주문이 아니면 0 */
+  stopCondPrice: number;
+};
+
+type OpenOrdersResponse = {
+  rt_cd: string;
+  msg1?: string;
+  output?: { odno?: string; ord_gno_brno?: string; pdno?: string; sll_buy_dvsn_cd?: string; psbl_qty?: string; stpm_cndt_pric?: string }[];
+};
 
 type OrderResponse = {
   rt_cd: string;
@@ -124,9 +156,18 @@ const num = (v: string | undefined) => {
 };
 
 export class KisBroker implements Broker {
+  // 파라미터 프로퍼티는 node 의 타입 제거 실행에서 안 되므로 필드로 둡니다.
+  readonly account: () => KisAccount;
+
+  /** 계좌를 생략하면 D1 계좌입니다. 테마 스윙은 `new KisBroker(getSwingConfig)` 로 만듭니다. */
+  constructor(account: () => KisAccount = getConfig) {
+    this.account = account;
+  }
+
   async getBalance(): Promise<Balance> {
-    const c = getConfig();
+    const c = this.account();
     const res = await kisRequest<BalanceResponse>({
+      account: c,
       method: "GET",
       path: BALANCE_PATH,
       trId: TR_BALANCE[c.mode],
@@ -172,8 +213,9 @@ export class KisBroker implements Broker {
    * 손익을 보려면 나중에 따로 받아와야 합니다.
    */
   async getFills(fromDay: string, toDay: string): Promise<Fill[]> {
-    const c = getConfig();
+    const c = this.account();
     const res = await kisRequest<CcldResponse>({
+      account: c,
       method: "GET",
       path: CCLD_PATH,
       trId: TR_CCLD[c.mode],
@@ -223,8 +265,9 @@ export class KisBroker implements Broker {
    * `ord_psbl_cash` 는 종목과 무관합니다.
    */
   async orderableCash(): Promise<number> {
-    const c = getConfig();
+    const c = this.account();
     const res = await kisRequest<PsblOrderResponse>({
+      account: c,
       method: "GET",
       path: PSBL_ORDER_PATH,
       trId: TR_PSBL[c.mode],
@@ -243,7 +286,7 @@ export class KisBroker implements Broker {
   }
 
   async placeOrder(req: OrderRequest): Promise<OrderResult> {
-    const c = getConfig();
+    const c = this.account();
     if (req.qty < 1) throw new Error(`수량은 1주 이상이어야 합니다: ${req.qty}`);
 
     // 주문구분을 안 주면 지정가/시장가로 갈립니다.
@@ -262,6 +305,7 @@ export class KisBroker implements Broker {
     const ordUnpr = noPrice ? "0" : String(req.price ?? 0);
 
     const res = await kisRequest<OrderResponse>({
+      account: c,
       method: "POST",
       path: ORDER_PATH,
       trId: TR_ORDER[c.mode][req.side],
@@ -275,6 +319,7 @@ export class KisBroker implements Broker {
         // 넥스트레이드 도입으로 생긴 필수 파라미터입니다. 빠뜨리면 실패합니다.
         EXCG_ID_DVSN_CD: "KRX",
         ...(req.side === "sell" ? { SLL_TYPE: "01" } : {}), // 01: 일반매도
+        ...(req.condPrice !== undefined ? { CNDT_PRIC: String(req.condPrice) } : {}),
       },
     });
 
@@ -282,6 +327,58 @@ export class KisBroker implements Broker {
     if (!orderNo) {
       throw new Error(`주문번호가 응답에 없습니다: ${res.body.msg1 ?? "(메시지 없음)"}`);
     }
-    return { orderNo };
+    return { orderNo, orgNo: res.body.output?.KRX_FWDG_ORD_ORGNO };
+  }
+
+  /** 미체결 잔량 전부 취소. 주문구분은 원주문과 같은 값을 넣어야 합니다. */
+  async cancelOrder(o: { orderNo: string; orgNo: string; ordDvsn: string }): Promise<void> {
+    const c = this.account();
+    await kisRequest<OrderResponse>({
+      account: c,
+      method: "POST",
+      path: CANCEL_PATH,
+      trId: TR_CANCEL[c.mode],
+      body: {
+        CANO: c.accountNo,
+        ACNT_PRDT_CD: c.accountProduct,
+        KRX_FWDG_ORD_ORGNO: o.orgNo,
+        ORGN_ODNO: o.orderNo,
+        ORD_DVSN: o.ordDvsn,
+        RVSE_CNCL_DVSN_CD: "02", // 취소
+        ORD_QTY: "0",
+        ORD_UNPR: "0",
+        QTY_ALL_ORD_YN: "Y", // 잔량 전부
+        EXCG_ID_DVSN_CD: "KRX",
+      },
+    });
+  }
+
+  /** 아직 체결되지 않은 주문(정정·취소 가능 주문). 스톱 주문이 살아 있는지 여기서 봅니다. */
+  async openOrders(): Promise<OpenOrder[]> {
+    const c = this.account();
+    const res = await kisRequest<OpenOrdersResponse>({
+      account: c,
+      method: "GET",
+      path: OPEN_ORDERS_PATH,
+      trId: TR_OPEN_ORDERS,
+      query: {
+        CANO: c.accountNo,
+        ACNT_PRDT_CD: c.accountProduct,
+        INQR_DVSN_1: "0", // 주문순
+        INQR_DVSN_2: "0", // 전체
+        CTX_AREA_FK100: "",
+        CTX_AREA_NK100: "",
+      },
+    });
+    return (res.body.output ?? [])
+      .filter((r) => r.odno && r.pdno)
+      .map((r) => ({
+        orderNo: r.odno!,
+        orgNo: r.ord_gno_brno ?? "",
+        symbol: r.pdno!,
+        side: r.sll_buy_dvsn_cd === "01" ? "sell" : "buy",
+        remaining: num(r.psbl_qty),
+        stopCondPrice: num(r.stpm_cndt_pric),
+      }));
   }
 }

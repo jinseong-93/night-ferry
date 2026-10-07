@@ -17,4 +17,4 @@ export {
   answerCallback, deleteWebhook, editMessage, getWebhookInfo, ownerChatId,
   sendMessage, setWebhook, TelegramError, type Button, type SendOptions, type WebhookInfo,
 } from "@/modules/notifier/telegram";
-export { handleUpdate, isOwner, verifySecret, type HandleResult, type Update } from "@/modules/notifier/webhook";
+export { handleUpdate, isOwner, verifySecret, type HandleResult, type SwingHandlers, type Update } from "@/modules/notifier/webhook";

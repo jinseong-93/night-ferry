@@ -19,7 +19,7 @@
 | `docs/STRATEGY.md` | **전략 해설.** 종목 선정 방법·쉬는 이유·검증·한계를 한 번에 | 전략이 바뀔 때 |
 | `docs/DECISIONS.md` | 결정 9개(D1~D9)와 근거. 전부 확정됨 | 백테스트로 값이 바뀔 때 |
 | `docs/SETUP_API_KEYS.md` | API 키 발급 절차 | 발급 절차가 바뀔 때 |
-| `docs/THEME_PLAN.md` | 두 번째 매매법(테마 스윙) 계획. 아직 코드 없음 | 계획이 바뀔 때 |
+| `docs/THEME_PLAN.md` | 두 번째 매매법(테마 스윙) 계획. S2 코드 완료(`src/modules/swing/`), 배포 전 | 계획이 바뀔 때 |
 | `docs/DEPLOY.md` | 배포·웹훅·스케줄러 설정과 실전 전환 절차 | 배포 방식이 바뀔 때 |
 | `docs/reference/kis-api-map.md` | 로드맵 단계별로 어떤 KIS API를 쓰는지 | 새 API를 쓰게 될 때 |
 | `docs/BACKTEST_RESULT.md` | 2단계 백테스트 결과 | 새 검증을 할 때 |
@@ -250,7 +250,17 @@ NAVER_CLIENT_SECRET=
 # 리스크 한도
 MAX_ORDER_KRW=330000      # 1회 주문 최대 금액
 MAX_ORDERS_PER_DAY=6      # 매수 3 + 매도 3
+
+# 테마 스윙 계좌 (docs/THEME_PLAN.md). D1 과 계좌·앱키·잠금이 전부 따로
+KIS_SWING_APP_KEY=
+KIS_SWING_APP_SECRET=
+KIS_SWING_ACCOUNT_NO=
+KIS_SWING_ACCOUNT_PRODUCT=01
+SWING_DRY_RUN=true
+SWING_ALLOW_REAL_TRADING=no
 ```
+
+**KIS 토큰 캐시(`kis_token`)는 계좌별입니다.** D1 은 `real`/`paper`, 테마 계좌는 `swing-real` 줄을 씁니다. 다른 계좌를 붙일 때 `tokenKey` 를 겹치게 두면 서로의 토큰을 덮어씁니다.
 
 ---
 

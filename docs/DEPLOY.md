@@ -234,6 +234,39 @@ npm run order:test -- 005930 --send    # 실제로 1주 보냄
 
 ---
 
+## 10. 테마 스윙 (두 번째 매매법, docs/THEME_PLAN.md)
+
+D1 과 계좌·앱키·잠금이 따로입니다. 아래 순서를 지키면 D1 에는 영향이 없습니다.
+
+1. **운영 DB 에 `npm run db:init`** — `swing_*` 테이블 5개가 생기고 RLS 가 같이 켜집니다. 배포보다 먼저.
+2. **Vercel 환경변수** (Production)
+
+   | 이름 | 값 |
+   |---|---|
+   | `KIS_SWING_APP_KEY` · `KIS_SWING_APP_SECRET` | 테마 계좌용 실전 앱키 |
+   | `KIS_SWING_ACCOUNT_NO` · `KIS_SWING_ACCOUNT_PRODUCT` | 테마 계좌 앞 8자리 · 뒤 2자리(보통 `01`) |
+   | `SWING_DRY_RUN` | 처음엔 `true`. 08:00 추천이 정상인지 본 뒤 `false` |
+   | `SWING_ALLOW_REAL_TRADING` | `yes` 여야 실제 주문이 나갑니다 |
+
+   환경변수를 바꾼 뒤에는 **재배포**해야 반영됩니다.
+3. **`/api/health`** — `configured.swing: true`, `locks.swingDryRun`·`swingAllowRealTrading` 확인.
+4. **cron-job.org 에 세 개 추가** (평일, Asia/Seoul, GET, `Authorization: Bearer <CRON_SECRET>`)
+
+   | 시각 | URL | 하는 일 |
+   |---|---|---|
+   | **08:02** | `/api/cron/swing-brief` | 기사·미국장 분석, 추천 발송 |
+   | **09:00~15:55, 5분마다** | `/api/cron/swing-tick` | 매수·체결 확인·스톱·감시·목표가 알림·15:10 시간 청산 |
+   | **15:42** | `/api/cron/swing-summary` | 보유·청산 요약 (없으면 안 보냄) |
+
+   `swing-tick` 은 cron-job.org 의 사용자 지정 일정으로 "분 0,5,10,…,55 · 시 9–15 · 월–금" 입니다.
+   15:20 이후 회차는 새 주문을 내지 않고 체결 확인만 합니다. D1 작업(08:40·15:32·15:50)과 시각이 겹쳐도 계좌가 달라 서로 막지 않습니다.
+5. **테마 계좌에 입금** 후 `/swing` 명령으로 상태 확인. 정지는 `/swing_pause`, 재개는 `/swing_resume`.
+
+**첫 실전 매매 뒤 확인할 것** — 스톱지정가 코드(`22`)가 받아들여졌는지. 거부되면 텔레그램에 "스톱 주문이 거부돼 5분 감시로
+바꿨습니다"와 KIS 메시지가 옵니다. 그때 코드를 고치고 `KIS_ORD_DVSN_STOP` 으로 덮어씁니다(`docs/troubleshooting/` 에 기록).
+
+---
+
 ## 롤백
 
 | 상황 | 조치 |
@@ -242,3 +275,5 @@ npm run order:test -- 005930 --send    # 실제로 1주 보냄
 | 배포가 깨졌다 | Vercel → Deployments → 직전 배포 → Promote to Production |
 | 웹훅을 끊고 싶다 | `npm run webhook:delete` |
 | 전부 멈추고 싶다 | cron-job.org 에서 세 작업 비활성화 + `/stop` |
+| 테마 스윙 신규 매수만 멈춤 | `/swing_pause`. 보유 종목 손절·시간 청산은 계속됩니다. D1 `/stop` 은 테마 스윙을 멈추지 않습니다 |
+| 테마 스윙 주문을 전부 막기 | Vercel 에서 `SWING_DRY_RUN=true` → 재배포. 걸려 있는 스톱 주문은 한국투자 앱에서 취소 |

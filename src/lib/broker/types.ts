@@ -29,11 +29,15 @@ export type OrderRequest = {
    * 값은 lib/broker/kis.ts 의 ORD_DVSN 을 쓰세요.
    */
   ordDvsn?: string;
+  /** 조건가격(CNDT_PRIC). 스톱지정가 주문에만 씁니다 — 이 가격에 닿으면 price 지정가 주문이 살아납니다. */
+  condPrice?: number;
 };
 
 export type OrderResult = {
   /** 증권사 주문번호 */
   orderNo: string;
+  /** 한국거래소전송주문조직번호. 정정·취소에 주문번호와 같이 필요합니다. */
+  orgNo?: string;
 };
 
 export interface Broker {

@@ -13,7 +13,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import type { NewsItem } from "@/modules/briefing/naver";
 
-const MODEL = "claude-opus-5";
+export const MODEL = "claude-opus-5";
 
 /** 상승 사유 분류. 백테스트의 공시 키워드 분류(reason.ts)와 같은 축입니다. */
 export const REASON_KINDS = [
