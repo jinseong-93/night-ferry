@@ -69,6 +69,12 @@ export function toKstDay(pubDate: string): string | null {
   }).format(new Date(t));
 }
 
+/** 기사 날짜가 받을 범위 안인가. fromDay 가 없으면 day 하루만입니다. */
+export function inRange(d: string | null, day: string, fromDay?: string): boolean {
+  if (d === null) return false;
+  return fromDay ? d >= fromDay && d <= day : d === day;
+}
+
 /**
  * 한 종목의 당일 뉴스를 받습니다.
  *
@@ -82,7 +88,11 @@ export function toKstDay(pubDate: string): string | null {
 export async function fetchNews(
   name: string,
   day: string,
-  opts: { display?: number } = {},
+  opts: {
+    display?: number;
+    /** 주면 이 날부터 day 까지의 기사를 받습니다(테마 스윙 08:00 분석은 최근 3일). 생략하면 day 하루. */
+    fromDay?: string;
+  } = {},
 ): Promise<NewsItem[]> {
   const id = process.env["NAVER_CLIENT_ID"];
   const secret = process.env["NAVER_CLIENT_SECRET"];
@@ -107,12 +117,13 @@ export async function fetchNews(
   const out: NewsItem[] = [];
   for (const it of data.items ?? []) {
     if (!it.title || !it.pubDate) continue;
-    if (toKstDay(it.pubDate) !== day) continue;
+    const d = toKstDay(it.pubDate);
+    if (!inRange(d, day, opts.fromDay)) continue;
     out.push({
       title: clean(it.title),
       description: clean(it.description ?? ""),
       link: it.originallink || it.link || "",
-      day,
+      day: d ?? day,
     });
   }
   return out;
