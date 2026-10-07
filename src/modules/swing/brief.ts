@@ -10,7 +10,7 @@ import { isTradingDay, nextTradingDay, type Calendar } from "@/modules/calendar/
 import { sendMessage } from "@/modules/notifier/telegram";
 import { fetchDayQuote } from "@/modules/screener/kisAdapter";
 import { runBrief, type Brief, type BriefInput } from "@/modules/swing/analyze";
-import { fetchMarketNews, fetchMovers, fetchUsIndices, loadFacts, loadGoodDisclosures } from "@/modules/swing/inputs";
+import { fetchMarketNews, fetchMovers, fetchUsIndices, loadFacts, loadGoodDisclosures, loadUpcomingEvents } from "@/modules/swing/inputs";
 import { briefMessage } from "@/modules/swing/messages";
 import { planPicks, type Dropped } from "@/modules/swing/plan";
 import { shouldPause, SWING_RULES } from "@/modules/swing/rules";
@@ -79,6 +79,7 @@ export async function runSwingBrief(opts: { today: string; calendar: Calendar; n
     disclosures: await attempt("공시", [], () => loadGoodDisclosures(today)),
     movers: await attempt("거래대금 상위", [], () => fetchMovers()),
     holdings,
+    events: await attempt("일정", [], () => loadUpcomingEvents(today)),
   };
 
   const brief: Brief | null = await attempt("LLM 분석", null, () => runBrief(input));
