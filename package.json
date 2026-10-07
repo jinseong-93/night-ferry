@@ -44,6 +44,8 @@
     "probe:final": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/probe-final-weekday.mjs",
     "probe:close": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-close-settle.mjs",
     "probe:vi": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-vi.mjs",
+    "probe:cash": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/probe-cash.mjs",
+    "probe:swing": "node --env-file-if-exists=.env.local scripts/probe-swing.mjs",
     "probe:gap": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/probe-gap-hold.mjs",
     "probe:volume": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/probe-volume.mjs",
     "probe:target": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/probe-target.mjs"
