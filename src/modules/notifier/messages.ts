@@ -48,7 +48,12 @@ export function candidateMessage(opts: {
     if (c.why) lines.push(`   💡 ${c.why}`);
     if (c.warn) lines.push(`   ⚠️ ${c.warn}`);
     // 1주도 못 사면 금액을 보여 줘도 의미가 없습니다. 이유를 적습니다.
-    if (qty === 0) {
+    // 현금이 1주 값보다 많으면 돈이 아니라 자리 2개 규칙(D3) 때문입니다. "자금 부족"이라고 쓰면
+    // 돈이 없는 줄 압니다(2026-10-06, 가용 50만원 · 1주 48만원).
+    if (qty === 0 && opts.cash !== undefined && opts.cash >= c.close) {
+      lines.push(`   1주 ${won(c.close)}이 자리당 예산 ${won(opts.allocPerSlot)}보다 비쌉니다`);
+      lines.push("   한 종목에 자금의 절반 넘게 넣지 않습니다(자리 2개 규칙)");
+    } else if (qty === 0) {
       lines.push(`   ${won(c.close)} · 자금 부족으로 1주도 살 수 없습니다`);
     } else {
       lines.push(`   ${won(c.close)} × ${qty}주 = 약 ${won(qty * c.close)}`);
@@ -58,7 +63,7 @@ export function candidateMessage(opts: {
 
   const buyable = opts.candidates.filter((c) => qtyFor(opts.allocPerSlot, c.close) > 0);
   if (buyable.length === 0) {
-    lines.push("지금 자금으로는 살 수 있는 종목이 없습니다.");
+    lines.push("자리당 예산으로 살 수 있는 종목이 없습니다.");
   } else {
     lines.push("내일 09:00 시초가에 전량 매도합니다.");
   }

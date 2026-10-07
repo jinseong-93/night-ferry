@@ -19,6 +19,7 @@
 | `docs/STRATEGY.md` | **전략 해설.** 종목 선정 방법·쉬는 이유·검증·한계를 한 번에 | 전략이 바뀔 때 |
 | `docs/DECISIONS.md` | 결정 9개(D1~D9)와 근거. 전부 확정됨 | 백테스트로 값이 바뀔 때 |
 | `docs/SETUP_API_KEYS.md` | API 키 발급 절차 | 발급 절차가 바뀔 때 |
+| `docs/THEME_PLAN.md` | 두 번째 매매법(테마 스윙) 계획. 아직 코드 없음 | 계획이 바뀔 때 |
 | `docs/DEPLOY.md` | 배포·웹훅·스케줄러 설정과 실전 전환 절차 | 배포 방식이 바뀔 때 |
 | `docs/reference/kis-api-map.md` | 로드맵 단계별로 어떤 KIS API를 쓰는지 | 새 API를 쓰게 될 때 |
 | `docs/BACKTEST_RESULT.md` | 2단계 백테스트 결과 | 새 검증을 할 때 |

@@ -266,3 +266,7 @@ create table if not exists approvals (
 -- 새 DB(create 로 생성)와 기존 DB(alter 로 추가) 모두에서 같은 결과가 납니다.
 
 alter table stocks add column if not exists group_code text not null default '';
+-- 지수업종 대·중·소분류. 업종 동반 상승 연구(두 번째 바구니 B)에 씁니다. "0000"(미분류)은 null.
+alter table stocks add column if not exists sector_l text;
+alter table stocks add column if not exists sector_m text;
+alter table stocks add column if not exists sector_s text;

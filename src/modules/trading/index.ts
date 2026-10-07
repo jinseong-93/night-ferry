@@ -13,7 +13,7 @@ import { writeLog } from "@/lib/db";
 import { kstDate } from "@/lib/market";
 import type { Market } from "@/modules/backtest/cost";
 import type { Calendar } from "@/modules/calendar/tradingDay";
-import { nextTradingDay } from "@/modules/calendar/tradingDay";
+import { prevTradingDay } from "@/modules/calendar/tradingDay";
 import * as gates from "@/modules/trading/gates";
 import {
   boughtOn, countOrdersToday, markDryRun, markFailed, markSent, reserveOrder,
@@ -226,14 +226,9 @@ export async function runExitCycle(opts: {
   }
 
   // 매수일을 찾습니다. 오늘이 청산일이므로 오늘 이전의 거래일입니다.
-  let buyDay = opts.buyDay;
-  if (!buyDay) {
-    for (let back = 1; back <= 14 && !buyDay; back++) {
-      const d = new Date(now.getTime() - back * 86_400_000);
-      const cand = kstDate(d);
-      if (nextTradingDay(cand, opts.calendar) === today) buyDay = cand;
-    }
-  }
+  // "다음 거래일이 오늘인 날"로 찾으면 안 됩니다. 주말·휴장일도 다음 거래일이 오늘이라
+  // 월요일엔 일요일을 매수일로 잡아 금요일에 산 종목을 팔지 않았습니다(2026-10-06).
+  const buyDay = opts.buyDay ?? prevTradingDay(today, opts.calendar) ?? undefined;
   if (!buyDay) {
     const why = "직전 거래일을 찾을 수 없습니다 (달력 확인 필요)";
     await writeLog("exit_cycle", "skipped", why);
