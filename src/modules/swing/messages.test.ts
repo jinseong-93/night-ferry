@@ -1,0 +1,50 @@
+// 테마 스윙 문안 테스트.
+import { describe, expect, it } from "vitest";
+import { briefMessage, pickDecidedText } from "@/modules/swing/messages";
+import type { PlannedPick } from "@/modules/swing/plan";
+
+const p = (symbol: string, theme: string): PlannedPick => ({
+  symbol, name: `종목${symbol}`, theme, reason: "수주 기대", evidence: [{ title: "원전 수출 계약", link: "l" }],
+  suggested: { buyHigh: 0, target: 0, stop: 0 }, buyHigh: 10_100, stop: 9_690, target: 10_910, stopRate: -0.04, targetRate: 0.08, qty: 16,
+});
+
+describe("briefMessage", () => {
+  it("종목마다 매수·건너뛰기 버튼을 추천 id 로 단다", () => {
+    const { text, buttons } = briefMessage({
+      brief: { market: "미국 반도체 강세", themes: [{ name: "원전", why: "수출 계약", evidence: [1], picks: [] }], holdings: [] },
+      picks: [p("000001", "원전"), p("000002", "원전")], pickIds: [11, 12], dropped: [], cash: 500_000, openCount: 0, hhmm: "08:05",
+    });
+    expect(buttons).toEqual([
+      [{ text: "1번 매수", data: "sw:buy:11" }, { text: "1번 건너뛰기", data: "sw:skip:11" }],
+      [{ text: "2번 매수", data: "sw:buy:12" }, { text: "2번 건너뛰기", data: "sw:skip:12" }],
+    ]);
+    expect(text).toContain("[원전] 수출 계약");
+    expect(text).toContain("매수 ≤ 10,100원 × 16주 = 약 161,600원");
+    expect(text).toContain("손절 9,690원 (−4.0%) · 목표 10,910원 (+8.0%)");
+    expect(text).toContain("📰 원전 수출 계약");
+  });
+
+  it("추천이 없으면 버튼이 없고 이유를 적는다", () => {
+    const ok = briefMessage({ brief: { market: "", themes: [], holdings: [] }, picks: [], pickIds: [], dropped: [], cash: 0, openCount: 3, hhmm: "08:05" });
+    expect(ok.buttons).toEqual([]);
+    expect(ok.text).toContain("살 만한 추천이 없습니다");
+    const fail = briefMessage({ brief: null, picks: [], pickIds: [], dropped: [], cash: 0, openCount: 0, hhmm: "08:05" });
+    expect(fail.text).toContain("분석에 실패");
+  });
+
+  it("뺀 제안 수와 보유 의견을 보여 준다", () => {
+    const { text } = briefMessage({
+      brief: { market: "", themes: [], holdings: [{ symbol: "000009", opinion: "정리", why: "테마 소멸" }] },
+      picks: [], pickIds: [], dropped: [{ symbol: "x", why: "y" }], cash: 0, openCount: 1, hhmm: "08:05",
+    });
+    expect(text).toContain("- 000009 정리: 테마 소멸");
+    expect(text).toContain("뺀 제안 1건");
+  });
+});
+
+describe("pickDecidedText", () => {
+  it("승인·건너뛰기 문구", () => {
+    expect(pickDecidedText({ name: "가", symbol: "000001", qty: 3, buyHigh: 10_000 }, "approved")).toContain("매수 승인");
+    expect(pickDecidedText({ name: "가", symbol: "000001", qty: 3, buyHigh: 10_000 }, "skipped")).toContain("건너뜀");
+  });
+});
