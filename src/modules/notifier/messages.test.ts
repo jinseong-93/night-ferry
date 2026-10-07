@@ -98,9 +98,22 @@ describe("candidateMessage", () => {
     });
     expect(text).toContain("자금 부족으로 1주도 살 수 없습니다");
     expect(text).not.toContain("× 0주");
-    expect(text).toContain("지금 자금으로는 살 수 있는 종목이 없습니다");
+    expect(text).toContain("자리당 예산으로 살 수 있는 종목이 없습니다");
     // 승인 버튼을 주면 안 됩니다. 눌러도 아무 일이 없습니다.
     expect(buttons.flat().map((b) => b.data)).toEqual(["ap:none"]);
+  });
+
+  it("현금은 있는데 1주가 자리당 예산보다 비싸면 자금 부족이라고 하지 않는다", () => {
+    // 2026-10-06 — 가용 50만원, 자리당 25만원, 후보 1주 약 48만원.
+    // "자금 부족"이라고 나와 본인이 돈이 없는 줄 알았습니다. 실제 이유는 자리 2개 규칙(D3)입니다.
+    const { text } = candidateMessage({
+      candidates: [{ symbol: "000660", name: "SK하이닉스", close: 482_000, market: "KOSPI", reason: "+5%" }],
+      allocPerSlot: 250_000,
+      cash: 500_000,
+    });
+    expect(text).not.toContain("자금 부족");
+    expect(text).toContain("1주 482,000원이 자리당 예산 250,000원보다 비쌉니다");
+    expect(text).toContain("한 종목에 자금의 절반 넘게 넣지 않습니다");
   });
 
   it("살 수 있는 종목만 개별 버튼에 넣는다", () => {
