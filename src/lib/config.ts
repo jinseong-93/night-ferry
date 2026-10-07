@@ -44,12 +44,39 @@ export function getConfig() {
     appSecret: required("KIS_APP_SECRET"),
     accountNo: required("KIS_ACCOUNT_NO"),
     accountProduct: env("KIS_ACCOUNT_PRODUCT") ?? "01",
+    /** 토큰 캐시 키(`kis_token.mode`). D1 은 예전처럼 모드 이름 그대로입니다. */
+    tokenKey: mode as string,
     maxOrderKrw: num("MAX_ORDER_KRW", 330_000),
     maxOrdersPerDay: num("MAX_ORDERS_PER_DAY", 6),
   };
 }
 
 export type Config = ReturnType<typeof getConfig>;
+
+/** KIS 에 붙는 데 필요한 것. D1 계좌와 테마 스윙 계좌가 같은 모양을 씁니다. */
+export type KisAccount = Pick<Config, "mode" | "appKey" | "appSecret" | "accountNo" | "accountProduct" | "tokenKey">;
+
+/**
+ * 테마 스윙 계좌(docs/THEME_PLAN.md). D1 과 계좌·앱키·잠금이 전부 따로입니다.
+ *
+ * 실전 키만 발급받아서 모드는 real 고정입니다. 잠금은 D1 과 같은 규칙으로 따로 둡니다.
+ * 테마 쪽 잠금을 풀어도 D1 잠금에는 영향이 없고, 그 반대도 마찬가지입니다.
+ * 토큰 캐시 키를 따로 둡니다. 같은 키(`real`)를 쓰면 서로의 토큰을 덮어씁니다.
+ */
+export function getSwingConfig() {
+  return {
+    mode: "real" as KisMode,
+    dryRun: env("SWING_DRY_RUN") !== "false",
+    realTradingUnlocked: env("SWING_ALLOW_REAL_TRADING") === "yes",
+    appKey: required("KIS_SWING_APP_KEY"),
+    appSecret: required("KIS_SWING_APP_SECRET"),
+    accountNo: required("KIS_SWING_ACCOUNT_NO"),
+    accountProduct: env("KIS_SWING_ACCOUNT_PRODUCT") ?? "01",
+    tokenKey: "swing-real",
+  };
+}
+
+export type SwingConfig = ReturnType<typeof getSwingConfig>;
 
 /**
  * 실제로 증권사에 주문을 보내도 되는 상태인지.

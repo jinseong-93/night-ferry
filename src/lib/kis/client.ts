@@ -1,5 +1,5 @@
 // KIS Open API 저수준 클라이언트. 토큰 캐시와 호출 간격 제어를 담당합니다.
-import { getConfig, type KisMode } from "@/lib/config";
+import { getConfig, type KisAccount, type KisMode } from "@/lib/config";
 import { db } from "@/lib/db";
 
 const BASE_URL: Record<KisMode, string> = {
@@ -52,11 +52,11 @@ export function getRateLimitHits(): number {
  * KIS는 토큰 발급을 1분에 1회로 제한하고, 잦은 재발급에 제재가 있을 수 있습니다.
  * 서버리스는 인스턴스가 매번 새로 뜨므로 메모리 캐시로는 부족합니다.
  */
-async function getAccessToken(): Promise<string> {
-  const c = getConfig();
+async function getAccessToken(c: KisAccount): Promise<string> {
   const sql = db();
+  // 캐시 키는 계좌별입니다. 컬럼 이름이 mode 인 것은 계좌가 하나이던 때의 흔적입니다.
   const rows = await sql<{ access_token: string; expires_at: string }[]>`
-    select access_token, expires_at from kis_token where mode = ${c.mode}
+    select access_token, expires_at from kis_token where mode = ${c.tokenKey}
   `;
 
   const cached = rows[0];
@@ -88,7 +88,7 @@ async function getAccessToken(): Promise<string> {
   const expiresAt = new Date(Date.now() + (Number(data.expires_in) || 86_400) * 1000);
   await sql`
     insert into kis_token (mode, access_token, expires_at)
-    values (${c.mode}, ${data.access_token}, ${expiresAt.toISOString()})
+    values (${c.tokenKey}, ${data.access_token}, ${expiresAt.toISOString()})
     on conflict (mode) do update
       set access_token = excluded.access_token,
           expires_at   = excluded.expires_at,
@@ -116,6 +116,8 @@ export async function kisRequest<T extends KisResponse>(opts: {
   trCont?: string;
   /** 초당 한도(EGW00201)에 걸렸을 때 재시도 횟수. */
   retries?: number;
+  /** 어느 계좌로 붙을지. 생략하면 D1 계좌(getConfig)입니다. */
+  account?: KisAccount;
 }): Promise<{ body: T; trCont: string }> {
   const maxRetries = opts.retries ?? 4;
   for (let attempt = 0; ; attempt++) {
@@ -140,9 +142,10 @@ async function kisRequestOnce<T extends KisResponse>(opts: {
   query?: Record<string, string>;
   body?: Record<string, string>;
   trCont?: string;
+  account?: KisAccount;
 }): Promise<{ body: T; trCont: string }> {
-  const c = getConfig();
-  const token = await getAccessToken();
+  const c = opts.account ?? getConfig();
+  const token = await getAccessToken(c);
   const url = new URL(BASE_URL[c.mode] + opts.path);
   if (opts.query) {
     for (const [k, v] of Object.entries(opts.query)) url.searchParams.set(k, v);

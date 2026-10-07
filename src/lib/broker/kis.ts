@@ -2,7 +2,7 @@
 //
 // ⚠️ 이 파일은 실전 주문을 냅니다. 안전장치는 trading 모듈이 담당하고,
 //    여기서는 "시키면 보낸다"만 합니다. 직접 호출하지 마세요.
-import { getConfig } from "@/lib/config";
+import { getConfig, type KisAccount } from "@/lib/config";
 import { toCompact } from "@/modules/calendar/date";
 import { kisRequest } from "@/lib/kis/client";
 import type { Balance, Broker, Holding, OrderRequest, OrderResult } from "@/lib/broker/types";
@@ -124,9 +124,18 @@ const num = (v: string | undefined) => {
 };
 
 export class KisBroker implements Broker {
+  // 파라미터 프로퍼티는 node 의 타입 제거 실행에서 안 되므로 필드로 둡니다.
+  readonly account: () => KisAccount;
+
+  /** 계좌를 생략하면 D1 계좌입니다. 테마 스윙은 `new KisBroker(getSwingConfig)` 로 만듭니다. */
+  constructor(account: () => KisAccount = getConfig) {
+    this.account = account;
+  }
+
   async getBalance(): Promise<Balance> {
-    const c = getConfig();
+    const c = this.account();
     const res = await kisRequest<BalanceResponse>({
+      account: c,
       method: "GET",
       path: BALANCE_PATH,
       trId: TR_BALANCE[c.mode],
@@ -172,8 +181,9 @@ export class KisBroker implements Broker {
    * 손익을 보려면 나중에 따로 받아와야 합니다.
    */
   async getFills(fromDay: string, toDay: string): Promise<Fill[]> {
-    const c = getConfig();
+    const c = this.account();
     const res = await kisRequest<CcldResponse>({
+      account: c,
       method: "GET",
       path: CCLD_PATH,
       trId: TR_CCLD[c.mode],
@@ -223,8 +233,9 @@ export class KisBroker implements Broker {
    * `ord_psbl_cash` 는 종목과 무관합니다.
    */
   async orderableCash(): Promise<number> {
-    const c = getConfig();
+    const c = this.account();
     const res = await kisRequest<PsblOrderResponse>({
+      account: c,
       method: "GET",
       path: PSBL_ORDER_PATH,
       trId: TR_PSBL[c.mode],
@@ -243,7 +254,7 @@ export class KisBroker implements Broker {
   }
 
   async placeOrder(req: OrderRequest): Promise<OrderResult> {
-    const c = getConfig();
+    const c = this.account();
     if (req.qty < 1) throw new Error(`수량은 1주 이상이어야 합니다: ${req.qty}`);
 
     // 주문구분을 안 주면 지정가/시장가로 갈립니다.
@@ -262,6 +273,7 @@ export class KisBroker implements Broker {
     const ordUnpr = noPrice ? "0" : String(req.price ?? 0);
 
     const res = await kisRequest<OrderResponse>({
+      account: c,
       method: "POST",
       path: ORDER_PATH,
       trId: TR_ORDER[c.mode][req.side],

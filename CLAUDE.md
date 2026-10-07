@@ -250,7 +250,17 @@ NAVER_CLIENT_SECRET=
 # 리스크 한도
 MAX_ORDER_KRW=330000      # 1회 주문 최대 금액
 MAX_ORDERS_PER_DAY=6      # 매수 3 + 매도 3
+
+# 테마 스윙 계좌 (docs/THEME_PLAN.md). D1 과 계좌·앱키·잠금이 전부 따로
+KIS_SWING_APP_KEY=
+KIS_SWING_APP_SECRET=
+KIS_SWING_ACCOUNT_NO=
+KIS_SWING_ACCOUNT_PRODUCT=01
+SWING_DRY_RUN=true
+SWING_ALLOW_REAL_TRADING=no
 ```
+
+**KIS 토큰 캐시(`kis_token`)는 계좌별입니다.** D1 은 `real`/`paper`, 테마 계좌는 `swing-real` 줄을 씁니다. 다른 계좌를 붙일 때 `tokenKey` 를 겹치게 두면 서로의 토큰을 덮어씁니다.
 
 ---
 
