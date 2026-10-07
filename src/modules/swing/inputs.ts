@@ -9,6 +9,7 @@ import { fetchDailyPrices } from "@/modules/backtest/prices";
 import { classifyReason } from "@/modules/briefing/reason";
 import { fetchNews } from "@/modules/briefing/naver";
 import { addDays, toCompact } from "@/modules/calendar/date";
+import { loadEvents } from "@/modules/calendar/store";
 import { fetchTradeValueRank } from "@/modules/screener/kisAdapter";
 import type { BriefInput } from "@/modules/swing/analyze";
 import type { Facts } from "@/modules/swing/plan";
@@ -120,4 +121,15 @@ export async function loadFacts(symbols: readonly string[], today: string): Prom
     });
   }
   return out;
+}
+
+/**
+ * 앞으로 7일 일정. 월요일 실적일 갱신(웹 검색)과 매크로 시드가 쌓은 market_events 를 읽습니다. 추가 API 호출 없음.
+ * 판단 재료로만 넣습니다. 테마 스윙은 일정으로 매수를 막지 않습니다(D1 의 D4 와 다름).
+ */
+export async function loadUpcomingEvents(today: string): Promise<BriefInput["events"]> {
+  const fmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+  return (await loadEvents(today, addDays(today, 7))).map((e) => ({
+    name: e.name, kst: fmt.format(e.at), importance: e.importance, sectors: e.relatedSectors ?? [],
+  }));
 }

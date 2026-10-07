@@ -42,13 +42,16 @@ export type BriefInput = {
   disclosures: readonly { name: string; symbol: string; title: string; day: string }[];
   movers: readonly { name: string; symbol: string; close: number; changeRate: number; tradeValue: number }[];
   holdings: readonly { name: string; symbol: string; theme: string; buyPrice: number; currentPrice: number | null; heldDays: number }[];
+  /** 앞으로 7일 일정(미국 실적·CPI·FOMC·금통위 등). 시각은 KST 로 바꿔 둡니다 */
+  events: readonly { name: string; kst: string; importance: 1 | 2 | 3; sectors: readonly string[] }[];
 };
 
 /** 고정 시스템 프롬프트. 캐시 접두사이므로 날짜 같은 변하는 값을 넣지 않습니다. */
 const SYSTEM = `당신은 한국 주식 개인 투자자의 스윙 매매(최대 5거래일 보유) 보조 분석기입니다.
 
 할 일
-1. 최근 기사·공시와 간밤 미국 지수, 직전 거래일 거래대금 상위 종목을 보고, 앞으로 며칠 움직일 만한 테마를 0~3개 고릅니다.
+1. 최근 기사·공시와 간밤 미국 지수, 직전 거래일 거래대금 상위 종목, 앞으로 7일 일정을 보고, 앞으로 며칠 움직일 만한 테마를 0~3개 고릅니다.
+   미국 대형주 실적(예: 엔비디아 → 반도체)은 관련 국내 테마를 움직이는 재료가 될 수 있고, CPI·FOMC 같은 큰 일정 직전에는 변동이 커질 수 있습니다.
 2. 테마마다 기사나 거래대금 상위에 실제로 나온 종목 중 1~3개를 고르고, 매수 상한·목표가·손절가를 제안합니다.
 3. 이미 보유한 종목마다 테마가 아직 살아 있는지 보고 유지 또는 정리 의견을 냅니다.
 
@@ -84,6 +87,11 @@ export function buildBriefPrompt(input: BriefInput): string {
   L.push("", "최근 공시 (호재로 분류된 제목만)");
   for (const d of input.disclosures) L.push(`- ${d.name}(${d.symbol}) <disclosure>${d.day} ${d.title}</disclosure>`);
   if (input.disclosures.length === 0) L.push("- 없음");
+
+  L.push("", "앞으로 7일 일정 (KST)");
+  const lv = { 3: "상", 2: "중", 1: "하" } as const;
+  for (const e of input.events) L.push(`- ${e.kst} ${e.name} · 중요도 ${lv[e.importance]}${e.sectors.length ? ` · 관련 ${e.sectors.join("/")}` : ""}`);
+  if (input.events.length === 0) L.push("- 없음");
 
   L.push("", "보유 종목");
   for (const h of input.holdings) {
