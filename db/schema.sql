@@ -324,7 +324,12 @@ create table if not exists swing_positions (
   stop_mode          text not null default 'order',
   stop_order_no      text,
   stop_orgno         text,
+  /** 스톱 주문을 건 날. 당일만 유효할 수 있어 날이 바뀌면 다시 겁니다 */
+  stop_order_day     date,
   stop_note          text,
+  buy_order_no       text,
+  buy_orgno          text,
+  sell_order_no      text,
   target_alerted_day date,
   /** 이 날 15:10 에 시간 청산합니다(매수일 포함 5거래일째) */
   hold_until         date,
