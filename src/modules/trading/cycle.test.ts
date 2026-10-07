@@ -166,3 +166,30 @@ describe("runBuyCycle — 안전장치", () => {
     expect(r.outcomes).toHaveLength(2);
   });
 });
+
+describe("runExitCycle — 매수일 찾기", () => {
+  // 2026-10-02(금) 매수 → 10-03·04 주말, 10-05(월) 대체공휴일 → 10-06(화) 매도.
+  // 예전 코드는 "다음 거래일이 오늘인 날"을 찾아 휴장일 10-05 를 매수일로 잡았고,
+  // 금요일에 산 종목을 팔지 않았습니다.
+  const holidayCal: Calendar = new Map([
+    ["2026-10-01", true], ["2026-10-02", true], ["2026-10-03", false], ["2026-10-04", false],
+    ["2026-10-05", false], ["2026-10-06", true],
+  ]);
+
+  it("휴장일을 건너뛰고 직전 거래일에 산 것을 판다", async () => {
+    const { boughtOn } = await import("@/modules/trading/orders");
+    const { runExitCycle } = await import("@/modules/trading");
+    await runExitCycle({ broker: new MockBroker(), calendar: holidayCal, now: new Date("2026-10-05T23:40:00Z") }); // 10-06 08:40 KST
+    expect(boughtOn).toHaveBeenCalledWith("2026-10-02");
+  });
+
+  it("월요일에는 금요일에 산 것을 판다", async () => {
+    const weekCal: Calendar = new Map([
+      ["2026-10-09", true], ["2026-10-10", false], ["2026-10-11", false], ["2026-10-12", true],
+    ]);
+    const { boughtOn } = await import("@/modules/trading/orders");
+    const { runExitCycle } = await import("@/modules/trading");
+    await runExitCycle({ broker: new MockBroker(), calendar: weekCal, now: new Date("2026-10-11T23:40:00Z") }); // 10-12 08:40 KST
+    expect(boughtOn).toHaveBeenCalledWith("2026-10-09");
+  });
+});
