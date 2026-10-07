@@ -258,6 +258,115 @@ create table if not exists approvals (
   decided_at  timestamptz
 );
 
+-- ── 테마 스윙 (docs/THEME_PLAN.md) ─────────────────────────────────────
+--
+-- D1 과 계좌가 따로라 주문도 따로 둡니다. D1 매도는 orders 의 매수 기록으로 팔 종목을 정하고
+-- 하루 주문 한도도 orders 로 셉니다. 섞으면 D1 이 테마 계좌 종목을 팔려 하거나 한도에 걸립니다.
+
+-- 정지 스위치. 누적 손실 한도(평가액 45만원 아래)에 걸리면 켜지고, 본인이 명령으로 풉니다.
+create table if not exists swing_settings (
+  id            int primary key default 1,
+  paused        boolean not null default false,
+  paused_reason text,
+  updated_at    timestamptz not null default now()
+);
+insert into swing_settings (id) values (1) on conflict (id) do nothing;
+
+-- 날짜별 08:00 분석. LLM 입력 요약·원본 출력·버린 항목을 남겨 나중에 판단을 되짚습니다.
+create table if not exists swing_briefs (
+  krx_day    date primary key,
+  /** drafted / sent / failed */
+  status     text not null default 'drafted',
+  input      jsonb,
+  output     jsonb,
+  /** 코드가 버린 항목과 이유. [{symbol, why}] */
+  dropped    jsonb,
+  message_id int,
+  created_at timestamptz not null default now()
+);
+
+-- 추천 종목. 제안값(suggested)과 코드가 자른 값(buy_high·target·stop)을 둘 다 둡니다.
+create table if not exists swing_picks (
+  id           bigserial primary key,
+  krx_day      date not null,
+  symbol       text not null,
+  name         text,
+  theme        text not null,
+  reason       text,
+  /** 근거 기사. [{title, link}] */
+  evidence     jsonb,
+  /** LLM 이 낸 원래 값. {buyLow, buyHigh, target, stop} */
+  suggested    jsonb,
+  buy_high     int not null,
+  target       int not null,
+  stop         int not null,
+  qty          int not null,
+  /** pending / approved / skipped / expired */
+  response     text not null default 'pending',
+  responded_at timestamptz,
+  created_at   timestamptz not null default now(),
+  unique (krx_day, symbol)
+);
+
+-- 보유. 매수 주문부터 청산까지 한 줄입니다.
+create table if not exists swing_positions (
+  id                 bigserial primary key,
+  pick_id            bigint not null unique references swing_picks (id),
+  symbol             text not null,
+  /** buying / open / closing / closed / cancelled */
+  status             text not null,
+  qty                int not null,
+  buy_price          int,
+  bought_day         date,
+  stop_price         int not null,
+  target_price       int not null,
+  /** order(거래소에 건 스톱) / watch(5분 감시 + 시장가). 스톱이 거부되면 watch 로 바뀝니다 */
+  stop_mode          text not null default 'order',
+  stop_order_no      text,
+  stop_orgno         text,
+  stop_note          text,
+  target_alerted_day date,
+  /** 이 날 15:10 에 시간 청산합니다(매수일 포함 5거래일째) */
+  hold_until         date,
+  /** stop / target / time / swap / manual */
+  sell_reason        text,
+  sell_price         int,
+  sold_day           date,
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+create index if not exists swing_positions_status_idx on swing_positions (status);
+
+-- 주문. 보내기 전에 먼저 기록하고 idem_key 가 겹치면 건너뜁니다(안전 규칙 3).
+create table if not exists swing_orders (
+  id              bigserial primary key,
+  idem_key        text not null unique,
+  created_at      timestamptz not null default now(),
+  krx_day         date not null,
+  position_id     bigint references swing_positions (id),
+  symbol          text not null,
+  side            text not null,
+  /** buy / stop / cancel / sell */
+  kind            text not null,
+  qty             int not null,
+  price           int,
+  cond_price      int,
+  /** reserved / sent / failed / dry_run */
+  status          text not null,
+  dry_run         boolean not null,
+  broker_order_no text,
+  broker_orgno    text,
+  error           text
+);
+create index if not exists swing_orders_krx_day_idx on swing_orders (krx_day desc);
+
+-- 새 테이블은 RLS 가 꺼진 채 생깁니다(CLAUDE.md). 앱은 소유자(postgres)라 정책 없이 켜도 읽고 씁니다.
+alter table swing_settings enable row level security;
+alter table swing_briefs enable row level security;
+alter table swing_picks enable row level security;
+alter table swing_positions enable row level security;
+alter table swing_orders enable row level security;
+
 -- ── 마이그레이션 ────────────────────────────────────────────────────────
 --
 -- 주의: 위의 create table if not exists 는 테이블이 이미 있으면 통째로 건너뜁니다.

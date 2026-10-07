@@ -1,3 +1,9 @@
+## 2026-10-07 — 테마 스윙 테이블 추가
+
+- 무엇을: `schema.sql` 에 `swing_settings`(정지 스위치)·`swing_briefs`(08:00 분석)·`swing_picks`(추천)·`swing_positions`(보유)·`swing_orders`(주문) 를 더하고 RLS 를 같은 파일에서 켰습니다.
+- 왜: S2 의 상태를 DB 에 둬야 cron 이 상태 기반·멱등으로 돌 수 있습니다. 주문을 D1 의 `orders` 에 섞으면 D1 매도와 하루 한도가 테마 주문을 셉니다.
+- 트레이드오프: 운영 DB 에 `db:init` 을 배포 전에 해야 합니다. 임시 PostgreSQL 에 두 번 적용해 같은 결과와 RLS 켜짐을 확인했습니다.
+
 ## 2026-10-07 — 테마 계좌 설정과 계좌별 KIS 토큰 캐시
 
 - 무엇을: `getSwingConfig()`(키·계좌·잠금 `SWING_DRY_RUN`/`SWING_ALLOW_REAL_TRADING`, 기본 잠김)를 추가하고, `kisRequest` 가 계좌를 받아 그 계좌의 키로 부르며 토큰을 `tokenKey` 별로 캐시하게 했습니다. `KisBroker` 는 계좌 함수를 받습니다(기본 D1).

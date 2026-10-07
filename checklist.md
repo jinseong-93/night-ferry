@@ -110,6 +110,8 @@
 - [ ] S0 probe — 간밤 미국 지수(KIS 해외 시세) · `npm run probe:swing`
 - [ ] S0 probe — `npm run probe:swing -- <싼 종목> --send` (정규장) · **스톱지정가 매도** 주문 구분·조건가격·접수 시각·유효 기간·취소. 안 되면 5분 감시로
 - [x] S2-1 테마 계좌 설정·잠금(`getSwingConfig`), 토큰 캐시 계좌별 분리, `KisBroker(계좌)`
+- [x] S2-2 테이블 5개(`swing_settings`·`swing_briefs`·`swing_picks`·`swing_positions`·`swing_orders`), RLS 를 schema.sql 에서 켬
+- [ ] **운영 DB `npm run db:init`** — S2 배포 전에 (본인)
 - [ ] S2 08:00 분석 · 추천 · 매수 승인 · 주문 · 스톱 손절 + 10분 안전망 · 시간 청산 · 누적 손실 정지 · 기록
 - [ ] S3 교체 제안 · 목표가 알림 · 비공개 화면 · 건너뛴 추천 채점
 - [ ] S4 청산 20건/4주 첫 평가
