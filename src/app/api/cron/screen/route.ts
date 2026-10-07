@@ -2,7 +2,7 @@
 //
 // 주문은 내지 않습니다. 이 라우트가 하는 일은 "물어보기"까지입니다.
 // 실제 매수는 승인 버튼을 누른 뒤 /api/cron/buy 가 합니다.
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { requireCronSecret } from "@/app/api/cron/_auth";
 import { KisBroker } from "@/lib/broker/kis";
 import { fetchMaster } from "@/modules/backtest/stockMaster";
@@ -32,6 +32,14 @@ const MIN_MASTER_ROWS = 3_000;
 export async function GET(req: NextRequest) {
   const denied = requireCronSecret(req);
   if (denied) return denied;
+  // cron-job.org 는 30초 안에 응답이 없으면 실패로 적고, 실패가 쌓이면 작업을 끌 수 있습니다.
+  // 이 작업은 30초를 넘기므로 먼저 "접수"로 답하고 본문은 응답 뒤에 돌립니다(maxDuration 까지).
+  // 결과와 에러는 run_logs·텔레그램으로 남습니다. 두 번 불려도 본문이 상태 기반이라 안전합니다.
+  after(() => run().then(() => undefined));
+  return NextResponse.json({ ok: true, accepted: true }, { status: 202 });
+}
+
+async function run(): Promise<NextResponse> {
 
   const today = kstDate();
 
