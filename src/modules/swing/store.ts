@@ -4,6 +4,7 @@ import { asJson, db } from "@/lib/db";
 import type { Calendar } from "@/modules/calendar/tradingDay";
 import type { Dropped, PlannedPick } from "@/modules/swing/plan";
 import { inReentryBan, type OpenPosition } from "@/modules/swing/rules";
+import type { Pos } from "@/modules/swing/tick";
 
 /** 오늘 분석이 이미 있는가. cron 이 두 번 불려도 한 번만 보내기 위해서입니다(안전 규칙 4). */
 export async function briefStatus(day: string): Promise<string | null> {
@@ -136,4 +137,106 @@ export async function setSwingPaused(paused: boolean, reason: string | null): Pr
     insert into swing_settings (id, paused, paused_reason) values (1, ${paused}, ${reason})
     on conflict (id) do update set paused = excluded.paused, paused_reason = excluded.paused_reason, updated_at = now()
   `;
+}
+
+// ── 장중(tick) ─────────────────────────────────────────────────────────
+
+
+export type ActivePos = Pos & { name: string; theme: string; stopRate: number; targetRate: number; stopOrgNo: string | null; buyOrgNo: string | null };
+
+/** 매수 중·보유·청산 중 포지션. 추천의 이름·테마·손절/목표 비율을 같이 읽습니다. */
+export async function loadActivePositions(): Promise<ActivePos[]> {
+  const rows = await db()<{
+    id: string; symbol: string; status: Pos["status"]; qty: number; buy_price: number | null; stop_price: number; target_price: number;
+    stop_mode: Pos["stopMode"]; stop_order_no: string | null; stop_orgno: string | null; stop_order_day: string | null; hold_until: string | null;
+    buy_order_no: string | null; buy_orgno: string | null; sell_order_no: string | null; sell_reason: string | null; target_alerted_day: string | null;
+    name: string | null; theme: string; suggested: unknown;
+  }[]>`
+    select s.id, s.symbol, s.status, s.qty, s.buy_price, s.stop_price, s.target_price, s.stop_mode, s.stop_order_no, s.stop_orgno,
+           to_char(s.stop_order_day, 'YYYY-MM-DD') as stop_order_day, to_char(s.hold_until, 'YYYY-MM-DD') as hold_until,
+           s.buy_order_no, s.buy_orgno, s.sell_order_no, s.sell_reason, to_char(s.target_alerted_day, 'YYYY-MM-DD') as target_alerted_day,
+           p.name, p.theme, p.suggested
+    from swing_positions s join swing_picks p on p.id = s.pick_id
+    where s.status in ('buying', 'open', 'closing')
+    order by s.id
+  `;
+  return rows.map((r) => {
+    const sg = asJson<{ stopRate?: number; targetRate?: number }>(r.suggested);
+    return {
+      id: Number(r.id), symbol: r.symbol, status: r.status, qty: r.qty, buyPrice: r.buy_price, stopPrice: r.stop_price, targetPrice: r.target_price,
+      stopMode: r.stop_mode, stopOrderNo: r.stop_order_no, stopOrderDay: r.stop_order_day, holdUntil: r.hold_until,
+      buyOrderNo: r.buy_order_no, sellOrderNo: r.sell_order_no, sellReason: r.sell_reason, targetAlertedDay: r.target_alerted_day,
+      name: r.name ?? r.symbol, theme: r.theme, stopRate: Number(sg?.stopRate ?? -0.04), targetRate: Number(sg?.targetRate ?? 0.08),
+      stopOrgNo: r.stop_orgno, buyOrgNo: r.buy_orgno,
+    };
+  });
+}
+
+/** 매수 주문 직전에 포지션을 만듭니다. 추천 하나에 포지션 하나(unique)라 두 번 만들어지지 않습니다. */
+export async function createPosition(p: { pickId: number; symbol: string; qty: number; stop: number; target: number }): Promise<number | null> {
+  const rows = await db()<{ id: string }[]>`
+    insert into swing_positions (pick_id, symbol, status, qty, stop_price, target_price)
+    values (${p.pickId}, ${p.symbol}, 'buying', ${p.qty}, ${p.stop}, ${p.target})
+    on conflict (pick_id) do nothing
+    returning id
+  `;
+  return rows[0] ? Number(rows[0].id) : null;
+}
+
+type PosPatch = Partial<{
+  status: string; qty: number; buy_price: number; bought_day: string; stop_price: number; target_price: number; stop_mode: string;
+  stop_order_no: string | null; stop_orgno: string | null; stop_order_day: string | null; stop_note: string;
+  buy_order_no: string; buy_orgno: string; sell_order_no: string; sell_reason: string; sell_price: number; sold_day: string;
+  hold_until: string | null; target_alerted_day: string;
+}>;
+
+export async function updatePosition(id: number, patch: PosPatch): Promise<void> {
+  const sql = db();
+  const keys = Object.keys(patch) as (keyof PosPatch)[];
+  if (keys.length === 0) return;
+  await sql`update swing_positions set ${sql(patch, ...keys)}, updated_at = now() where id = ${id}`;
+}
+
+/** [팔기] 버튼. 보유 중일 때만 청산 요청으로 바뀝니다. 주문은 다음 tick 이 냅니다. */
+export async function requestSell(id: number, reason: "target" | "manual"): Promise<{ symbol: string; name: string } | null> {
+  const rows = await db()<{ symbol: string; name: string | null }[]>`
+    update swing_positions s set status = 'closing', sell_reason = ${reason}, updated_at = now()
+    from swing_picks p
+    where s.id = ${id} and s.status = 'open' and p.id = s.pick_id
+    returning s.symbol, p.name
+  `;
+  return rows[0] ? { symbol: rows[0].symbol, name: rows[0].name ?? rows[0].symbol } : null;
+}
+
+/**
+ * 주문을 보내기 전에 기록합니다(안전 규칙 3). idem_key 가 겹치면 null — 이미 같은 주문을 냈거나 내는 중입니다.
+ */
+export async function reserveSwingOrder(o: {
+  idemKey: string; day: string; positionId: number; symbol: string; side: "buy" | "sell"; kind: "buy" | "stop" | "cancel" | "sell";
+  qty: number; price: number | null; condPrice: number | null; dryRun: boolean;
+}): Promise<number | null> {
+  const rows = await db()<{ id: string }[]>`
+    insert into swing_orders (idem_key, krx_day, position_id, symbol, side, kind, qty, price, cond_price, status, dry_run)
+    values (${o.idemKey}, ${o.day}, ${o.positionId}, ${o.symbol}, ${o.side}, ${o.kind}, ${o.qty}, ${o.price}, ${o.condPrice}, 'reserved', ${o.dryRun})
+    on conflict (idem_key) do nothing
+    returning id
+  `;
+  return rows[0] ? Number(rows[0].id) : null;
+}
+
+export async function markSwingOrder(id: number, r: { status: "sent" | "failed" | "dry_run"; orderNo?: string; orgNo?: string; error?: string }): Promise<void> {
+  await db()`
+    update swing_orders set status = ${r.status}, broker_order_no = ${r.orderNo ?? null}, broker_orgno = ${r.orgNo ?? null}, error = ${r.error ?? null}
+    where id = ${id}
+  `;
+}
+
+/** 이 포지션에 이미 나간(sent) 매도 주문. 있으면 새로 내지 않고 그 주문을 기다립니다. */
+export async function sentSellOrder(positionId: number): Promise<string | null> {
+  const rows = await db()<{ no: string | null }[]>`
+    select broker_order_no as no from swing_orders
+    where position_id = ${positionId} and kind = 'sell' and status = 'sent'
+    order by id desc limit 1
+  `;
+  return rows[0]?.no ?? null;
 }

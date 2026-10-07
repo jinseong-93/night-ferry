@@ -3,10 +3,17 @@
 // 본인 확인(secret token·chat_id)은 notifier 가 먼저 합니다. 여기까지 왔으면 본인입니다.
 // 버튼은 상태만 바꿉니다. 주문은 매수 사이클이 상태를 보고 냅니다(웹훅이 주문하지 않음).
 import { pickDecidedText } from "@/modules/swing/messages";
-import { openPositions, respondPick, setSwingPaused, swingPaused } from "@/modules/swing/store";
+import { openPositions, requestSell, respondPick, setSwingPaused, swingPaused } from "@/modules/swing/store";
 
 /** 버튼 처리. 콜백에 띄울 짧은 문구와, 대화에 남길 문구(없으면 null)를 돌려줍니다. */
 export async function handleSwingCallback(data: string, today: string): Promise<{ answer: string; reply: string | null }> {
+  // 목표가 알림의 [지금 팔기]. 보유 중일 때만 청산 요청으로 바뀌고, 매도는 다음 5분 회차가 냅니다.
+  const sell = /^sw:sell:(\d+)$/.exec(data);
+  if (sell) {
+    const r = await requestSell(Number(sell[1]), "target");
+    if (!r) return { answer: "이미 처리됐거나 보유 중이 아닙니다", reply: null };
+    return { answer: "매도 요청", reply: `📤 ${r.name} (${r.symbol}) 매도를 요청했습니다. 5분 안에 시장가로 팝니다.` };
+  }
   const m = /^sw:(buy|skip):(\d+)$/.exec(data);
   if (!m) return { answer: "알 수 없는 버튼", reply: null };
   const kind = m[1] === "buy" ? "approved" : "skipped";
