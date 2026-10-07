@@ -112,6 +112,7 @@
 - [x] S2-1 테마 계좌 설정·잠금(`getSwingConfig`), 토큰 캐시 계좌별 분리, `KisBroker(계좌)`
 - [x] S2-2 테이블 5개(`swing_settings`·`swing_briefs`·`swing_picks`·`swing_positions`·`swing_orders`), RLS 를 schema.sql 에서 켬
 - [ ] **운영 DB `npm run db:init`** — S2 배포 전에 (본인)
+- [x] S2-3 판단 규칙 `swing/rules.ts` — 손절·목표·매수가 자르기, 호가 단위, 주수, 자리·테마·재진입, 정지, 시간 청산일 (테스트 22)
 - [ ] S2 08:00 분석 · 추천 · 매수 승인 · 주문 · 스톱 손절 + 10분 안전망 · 시간 청산 · 누적 손실 정지 · 기록
 - [ ] S3 교체 제안 · 목표가 알림 · 비공개 화면 · 건너뛴 추천 채점
 - [ ] S4 청산 20건/4주 첫 평가
