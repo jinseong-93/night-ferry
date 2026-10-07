@@ -48,3 +48,17 @@ describe("pickDecidedText", () => {
     expect(pickDecidedText({ name: "가", symbol: "000001", qty: 3, buyHigh: 10_000 }, "skipped")).toContain("건너뜀");
   });
 });
+
+describe("summaryMessage", () => {
+  it("현금·평가·합계와 오늘 청산·보유를 보여 준다", async () => {
+    const { summaryMessage } = await import("@/modules/swing/messages");
+    const t = summaryMessage({
+      cash: 300_000,
+      open: [{ name: "가", symbol: "000001", qty: 10, buyPrice: 10_000, price: 10_500, holdUntil: "2026-10-15" }],
+      closedToday: [{ name: "나", symbol: "000002", reason: "stop", buyPrice: 10_000, sellPrice: 9_600 }],
+    });
+    expect(t).toContain("현금 300,000원 · 보유 평가 105,000원 · 합계 405,000원");
+    expect(t).toContain("- 나 (000002) 손절 −4.0%");
+    expect(t).toContain("- 가 (000001) 10주 @ 10,000원 +5.0% · 2026-10-15 정리");
+  });
+});

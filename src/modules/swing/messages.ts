@@ -62,3 +62,31 @@ export function pickDecidedText(p: { name: string; symbol: string; qty: number; 
     ? `✅ ${p.name} (${p.symbol}) 매수 승인 — ≤ ${won(p.buyHigh)} × ${p.qty}주. 09:00 이후 주문합니다.`
     : `⏭ ${p.name} (${p.symbol}) 건너뜀`;
 }
+
+/** 15:40 일일 요약. 보유 종목 평가와 오늘 청산 결과. */
+export function summaryMessage(opts: {
+  cash: number;
+  open: readonly { name: string; symbol: string; qty: number; buyPrice: number; price: number | null; holdUntil: string | null }[];
+  closedToday: readonly { name: string; symbol: string; reason: string; buyPrice: number | null; sellPrice: number | null }[];
+}): string {
+  const REASON: Record<string, string> = { stop: "손절", time: "시간 청산", target: "익절", swap: "교체", manual: "수동" };
+  const evalSum = opts.open.reduce((a, p) => a + p.qty * (p.price ?? p.buyPrice), 0);
+  const L = ["🌙 테마 스윙 오늘", `   현금 ${won(opts.cash)} · 보유 평가 ${won(evalSum)} · 합계 ${won(opts.cash + evalSum)}`];
+  if (opts.closedToday.length > 0) {
+    L.push("", "오늘 청산");
+    for (const c of opts.closedToday) {
+      const r = c.buyPrice && c.sellPrice ? ` ${rate(c.sellPrice / c.buyPrice - 1)}` : "";
+      L.push(`- ${c.name} (${c.symbol}) ${REASON[c.reason] ?? c.reason}${r}`);
+    }
+  }
+  if (opts.open.length > 0) {
+    L.push("", "보유");
+    for (const p of opts.open) {
+      const r = p.price ? ` ${rate(p.price / p.buyPrice - 1)}` : "";
+      L.push(`- ${p.name} (${p.symbol}) ${p.qty}주 @ ${won(p.buyPrice)}${r}${p.holdUntil ? ` · ${p.holdUntil} 정리` : ""}`);
+    }
+  }
+  if (opts.open.length === 0 && opts.closedToday.length === 0) L.push("", "보유·청산 없음");
+  L.push("", "손익은 세금·수수료 전입니다.");
+  return L.join("\n");
+}

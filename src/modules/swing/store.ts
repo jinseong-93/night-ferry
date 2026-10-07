@@ -240,3 +240,14 @@ export async function sentSellOrder(positionId: number): Promise<string | null> 
   `;
   return rows[0]?.no ?? null;
 }
+
+/** 오늘 청산된 포지션. 15:40 요약에 씁니다. */
+export async function closedOn(day: string): Promise<{ name: string; symbol: string; reason: string; buyPrice: number | null; sellPrice: number | null }[]> {
+  const rows = await db()<{ name: string | null; symbol: string; sell_reason: string | null; buy_price: number | null; sell_price: number | null }[]>`
+    select p.name, s.symbol, s.sell_reason, s.buy_price, s.sell_price
+    from swing_positions s join swing_picks p on p.id = s.pick_id
+    where s.status = 'closed' and s.sold_day = ${day}
+    order by s.id
+  `;
+  return rows.map((r) => ({ name: r.name ?? r.symbol, symbol: r.symbol, reason: r.sell_reason ?? "", buyPrice: r.buy_price, sellPrice: r.sell_price }));
+}
