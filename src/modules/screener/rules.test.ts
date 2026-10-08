@@ -179,6 +179,13 @@ describe("collectAll", () => {
     const bad = ok({ marketCap: 100, tradeValue: 1e9, volume: 1e6 });
     expect(screenOne(bad, DEFAULT_PARAMS, { collectAll: true }).reasons.length).toBeGreaterThan(2);
   });
+
+  it("탈락 규칙 이름을 사유와 같은 순서로 남긴다", () => {
+    const r = screenOne(ok({ marketCap: 100, tradeValue: 1e9 }), DEFAULT_PARAMS, { collectAll: true });
+    expect(r.failed.length).toBe(r.reasons.length);
+    expect(r.failed.slice(0, 2)).toEqual(["시가총액", "거래대금"]);
+    expect(screenOne(ok(), DEFAULT_PARAMS, { collectAll: true }).failed).toEqual([]);
+  });
 });
 
 describe("assignTradeValueRank", () => {

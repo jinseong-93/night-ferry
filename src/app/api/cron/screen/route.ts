@@ -161,7 +161,7 @@ async function run(): Promise<NextResponse> {
     await recordScreenDay(today, r.basePassers);
 
     if (r.passed.length === 0) {
-      await sendMessage(noCandidateMessage(`${r.fetched}종목 중 1차 ${r.detailed}건, 최종 0건`));
+      await sendMessage(noCandidateMessage(`${r.fetched}종목 중 1차 ${r.detailed}건, 최종 0건`, r.nearMisses));
       await writeLog("cron_screen", "done", `후보 0건 (조회 ${r.fetched}, 상세 ${r.detailed})`);
       return NextResponse.json({ ok: true, fetched: r.fetched, detailed: r.detailed, passed: 0 });
     }

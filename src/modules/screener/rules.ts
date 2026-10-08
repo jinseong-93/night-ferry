@@ -158,6 +158,7 @@ export function screenOne(
   const m = computeMetrics(input);
   const disabled = new Set(opts.disabled ?? []);
   const reasons: string[] = [];
+  const failed: string[] = [];
   const skipped: string[] = [];
 
   for (const rule of RULES) {
@@ -166,11 +167,12 @@ export function screenOne(
     if (r === "skip") { skipped.push(rule.name); continue; }
     if (r !== null) {
       reasons.push(r);
+      failed.push(rule.name);
       if (!opts.collectAll) break;
     }
   }
 
-  return { code: input.code, passed: reasons.length === 0, reasons, skipped, metrics: m };
+  return { code: input.code, passed: reasons.length === 0, reasons, failed, skipped, metrics: m };
 }
 
 /** 하루치 후보 전체를 판정합니다. */

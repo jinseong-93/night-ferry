@@ -32,6 +32,8 @@ export async function saveCandidates(
       // 어느 규칙이 데이터 부족으로 건너뛰었는지도 남깁니다.
       // 나중에 "그때는 수급 조건 없이 돌았다"를 알 수 있어야 합니다.
       skipped: r.skipped,
+      // 탈락시킨 규칙 이름. 주간 리포트가 "이 규칙으로만 떨어진 종목의 다음 날 결과"를 셉니다.
+      failed: r.failed,
     }),
     // 이 함수는 1차 스크리닝 결과만 압니다. 최종 선정은 selections 에 남습니다.
     // 통과 여부는 excluded_by 가 null 인지로 봅니다.

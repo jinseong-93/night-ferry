@@ -89,9 +89,17 @@ export function candidateMessage(opts: {
 }
 
 /** 후보가 없는 날. */
-export function noCandidateMessage(reason?: string): string {
-  return ["📭 오늘은 조건을 만족하는 종목이 없습니다.", reason ? `   ${reason}` : ""]
-    .filter(Boolean).join("\n");
+export function noCandidateMessage(
+  reason?: string,
+  nearMisses: readonly { symbol: string; name: string; reason: string }[] = [],
+): string {
+  const lines = ["📭 오늘은 조건을 만족하는 종목이 없습니다.", reason ? `   ${reason}` : ""].filter(Boolean);
+  if (nearMisses.length > 0) {
+    // 매수 신호가 아닙니다. 규칙이 실제로 손실을 막는지 주간 리포트가 다음 날 결과로 채점합니다.
+    lines.push("", "아깝게 빠진 종목 (조건 하나만 미달 · 매수 안 함)");
+    for (const n of nearMisses) lines.push(`- ${n.name} (${n.symbol}) — ${n.reason}`);
+  }
+  return lines.join("\n");
 }
 
 /** 중요 이벤트로 쉬는 날. */

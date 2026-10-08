@@ -169,6 +169,10 @@ describe("orderResultMessage", () => {
 describe("기타 메시지", () => {
   it("후보 없음", () => {
     expect(noCandidateMessage()).toContain("조건을 만족하는 종목이 없습니다");
+    const t = noCandidateMessage("328종목 중 1차 20건, 최종 0건", [{ symbol: "000001", name: "가상전자", reason: "과거 표본 1회 < 3회" }]);
+    expect(t).toContain("아깝게 빠진 종목");
+    expect(t).toContain("- 가상전자 (000001) — 과거 표본 1회 < 3회");
+    expect(noCandidateMessage("x")).not.toContain("아깝게");
   });
 
   it("이벤트로 쉼", () => {
