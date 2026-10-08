@@ -57,6 +57,8 @@ export type ScreenResult = {
   passed: boolean;
   /** 탈락 사유. 첫 번째가 주된 이유입니다. */
   reasons: string[];
+  /** 탈락시킨 규칙 이름(reasons 와 같은 순서). 규칙별로 집계할 때 씁니다 — reasons 는 사람이 읽는 문장이라 묶기 어렵습니다 */
+  failed: string[];
   /** 데이터가 없어 건너뛴 규칙 */
   skipped: string[];
   metrics: ScreenMetrics;

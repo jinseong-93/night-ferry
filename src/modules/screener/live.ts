@@ -52,7 +52,28 @@ export type LiveScreenResult = {
    * 과거 이력 표에 쌓는 대상이며, 백테스트와 같은 정의여야 합니다.
    */
   basePassers: { symbol: string; market: Market; close: number }[];
+  /** 기본 조건은 통과했고 규칙 하나로만 떨어진 종목. 매수하지 않고 보여 주기·채점용입니다 */
+  nearMisses: NearMiss[];
 };
+
+export type NearMiss = { symbol: string; name: string; rule: string; reason: string };
+
+/**
+ * 아깝게 떨어진 후보. 기본 조건 통과 + 탈락 규칙이 딱 하나인 종목을 거래대금 순으로.
+ * 기본 조건을 통과했으니 다음 날 결과가 next_day_outcome 에 쌓여 주간 리포트가 채점할 수 있습니다.
+ */
+export function pickNearMisses(
+  results: readonly ScreenResult[],
+  baseCodes: ReadonlySet<string>,
+  names: ReadonlyMap<string, string>,
+  limit = 3,
+): NearMiss[] {
+  return results
+    .filter((r) => !r.passed && r.failed.length === 1 && baseCodes.has(r.code))
+    .sort((a, b) => b.metrics.tradeValue - a.metrics.tradeValue)
+    .slice(0, limit)
+    .map((r) => ({ symbol: r.code, name: names.get(r.code) ?? r.code, rule: r.failed[0]!, reason: r.reasons[0]! }));
+}
 
 type StockRow = { code: string; name: string; market: string; excluded: boolean };
 
@@ -167,7 +188,8 @@ export async function runLiveScreen(opts: {
     }
   }
 
-  await saveCandidates(opts.krxDay, results, new Map(ranked.map((r) => [r.code, r.name])));
+  const names = new Map(ranked.map((r) => [r.code, r.name]));
+  await saveCandidates(opts.krxDay, results, names);
 
   return {
     fetched: ranked.length,
@@ -179,5 +201,6 @@ export async function runLiveScreen(opts: {
       market: marketOf(master.get(s2.code)?.market),
       close: s2.close,
     })),
+    nearMisses: pickNearMisses(results, new Set(base.map((b) => b.code)), names),
   };
 }
