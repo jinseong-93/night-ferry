@@ -8,6 +8,11 @@ import { settle, type Market } from "@/modules/backtest/cost";
 export type D1Trade = {
   buyDay: string; symbol: string; market: Market;
   buyPrice: number; sellPrice: number | null;
+  /**
+   * 매수 체결가를 못 받아 그날 종가로 채웠는가. 시간외 종가 매수는 정의상 종가에 체결되지만
+   * 체결 조회에 안 잡히는 경우가 있습니다(2026-09-30 동진쎄미켐). 매수 슬리피지 계산에서는 뺍니다 — 넣으면 항상 0 입니다.
+   */
+  buyEstimated?: boolean;
   /** 그날 종가 / 다음 날 시가 — 백테스트가 가정한 매수·매도가 */
   close: number | null; nextOpen: number | null;
 };
@@ -38,12 +43,13 @@ export function d1Stats(trades: readonly D1Trade[]) {
   const done = trades.filter((t) => t.sellPrice !== null && t.sellPrice > 0);
   const nets = done.map((t) => settle({ buyPrice: t.buyPrice, sellPrice: t.sellPrice!, qty: 1, market: t.market }).netReturn);
   // 슬리피지는 백테스트 가정가 대비 불리한 쪽을 양수로. 매수는 종가보다 비싸게, 매도는 시가보다 싸게 산 만큼입니다.
-  const buySlip = done.filter((t) => t.close).map((t) => t.buyPrice / t.close! - 1);
+  const buySlip = done.filter((t) => t.close && !t.buyEstimated).map((t) => t.buyPrice / t.close! - 1);
   const sellSlip = done.filter((t) => t.nextOpen).map((t) => 1 - t.sellPrice! / t.nextOpen!);
-  const totalSlip = done.filter((t) => t.close && t.nextOpen).map((t) => (t.buyPrice / t.close! - 1) + (1 - t.sellPrice! / t.nextOpen!));
+  const totalSlip = done.filter((t) => t.close && t.nextOpen && !t.buyEstimated).map((t) => (t.buyPrice / t.close! - 1) + (1 - t.sellPrice! / t.nextOpen!));
   return {
     count: done.length,
     open: trades.length - done.length,
+    estimated: done.filter((t) => t.buyEstimated).length,
     win: done.length ? nets.filter((n) => n > 0).length / done.length : null,
     avg: avg(nets),
     sum: nets.reduce((a, x) => a + x, 0),
@@ -127,6 +133,7 @@ export function weeklyMessage(opts: {
   L.push(`이번 주 ${week.count}건 · 평균 ${pct(week.avg)} · 승률 ${share(week.win)}`);
   L.push(`누적 ${all.count}건 · 평균 ${pct(all.avg)} · 합계 ${pct(all.count ? all.sum : null)} (기대 ${pct(D1_EXPECT.low)}~${pct(D1_EXPECT.high)})`);
   L.push(`슬리피지 매수 ${bp(all.buySlip)} · 매도 ${bp(all.sellSlip)} · 합 ${bp(all.totalSlip)} (본전 여유 약 35bp)`);
+  if (all.estimated > 0) L.push(`매수 체결가를 못 받아 종가로 채운 거래 ${all.estimated}건 (매수 슬리피지에서 뺌)`);
   if (all.open > 0) L.push(`체결가를 아직 모르는 거래 ${all.open}건`);
 
   L.push("", `[D1 규칙 채점 — ${opts.scoreSince} 부터, 다음 날 순수익]`);
