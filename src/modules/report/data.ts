@@ -16,7 +16,7 @@ const num = (v: string | number | null) => (v === null ? null : Number(v));
  */
 export async function loadD1Trades(): Promise<D1Trade[]> {
   const rows = await db()<{
-    buy_day: string; symbol: string; market: string | null; buy_price: string;
+    buy_day: string; symbol: string; market: string | null; buy_price: string | null;
     sell_price: string | null; close_price: string | null; open_price: string | null;
   }[]>`
     select to_char(b.krx_day, 'YYYY-MM-DD') as buy_day, b.symbol, s.market, b.filled_price as buy_price,
@@ -28,13 +28,16 @@ export async function loadD1Trades(): Promise<D1Trade[]> {
     from orders b
     left join stocks s on s.code = b.symbol
     left join next_day_outcome o on o.krx_day = b.krx_day and o.symbol = b.symbol
-    where b.side = 'buy' and b.status = 'sent' and b.dry_run = false and b.filled_price is not null
+    where b.side = 'buy' and b.status = 'sent' and b.dry_run = false
+      and (b.filled_price is not null or o.close_price is not null)
     order by b.krx_day
   `;
+  // 매수 체결가가 비면 그날 종가로 채웁니다. 시간외 종가 매수는 종가에 체결되지만 체결 조회에 안 잡히는 경우가 있습니다.
   return rows.map((r) => ({
     buyDay: r.buy_day, symbol: r.symbol, market: mkt(r.market),
-    buyPrice: Number(r.buy_price), sellPrice: num(r.sell_price),
+    buyPrice: Number(r.buy_price ?? r.close_price), sellPrice: num(r.sell_price),
     close: num(r.close_price), nextOpen: num(r.open_price),
+    buyEstimated: r.buy_price === null,
   }));
 }
 

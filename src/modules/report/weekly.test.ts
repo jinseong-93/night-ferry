@@ -18,6 +18,12 @@ describe("d1Stats", () => {
     expect(s.sellSlip).toBeCloseTo(1 - 10_100 / 10_150);
     expect(s.totalSlip).toBeCloseTo(0.002 + (1 - 10_100 / 10_150));
   });
+  it("종가로 채운 매수는 성과에는 넣고 매수 슬리피지에서는 뺀다", () => {
+    const s = d1Stats([t({ buyPrice: 10_000, close: 10_000, buyEstimated: true }), t({ buyPrice: 10_030, close: 10_000 })]);
+    expect(s.count).toBe(2);
+    expect(s.estimated).toBe(1);
+    expect(s.buySlip).toBeCloseTo(0.003);
+  });
   it("매도가를 모르는 거래는 성과에서 빼고 따로 센다", () => {
     const s = d1Stats([t(), t({ sellPrice: null })]);
     expect(s.count).toBe(1);
