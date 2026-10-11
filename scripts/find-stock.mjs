@@ -52,16 +52,24 @@ try {
     .slice(0, 30);
   console.log(`[1] 최근 2주 "${kw}" 기사 ${texts.length}건에 이름이 나온 종목 (★ = 지난주 가격대 안)`);
   if (hits.length === 0) console.log("  없음");
+  const naive = (s) => (s.market_cap && s.listed_shares ? (Number(s.market_cap) * 1e8) / Number(s.listed_shares) : null);
+  const ratios = [];
   for (const s of hits) {
     const cs = await weekCloses(s.code);
+    const p = naive(s);
+    if (cs?.length && p) ratios.push(cs.at(-1).c / p);
     console.log(`  ${inRange(cs) ? "★" : " "} ${s.name} (${s.code} ${s.market}) 기사 ${s.n}건 · ${fmt(cs)}`);
   }
 
   // 2) 가격대 안 종목 전체. 마스터 가격은 오래됐을 수 있어 넓게 거른 뒤 일봉으로 확인합니다.
+  // 마스터의 상장주식수 단위가 주가 아니라(천 주로 보임) 시총÷주식수가 실제 가격과 다릅니다.
+  // 단위를 짐작하지 않고, [1]에서 실제 종가를 받은 종목들의 비율 중앙값으로 맞춥니다. 표본이 없으면 전 종목을 봅니다.
+  ratios.sort((a, b) => a - b);
+  const k = ratios.length >= 3 ? ratios[Math.floor(ratios.length / 2)] : null;
   const rough = stocks.filter((s) => {
-    if (!s.market_cap || !s.listed_shares) return false;
-    const p = (Number(s.market_cap) * 1e8) / Number(s.listed_shares);
-    return p >= min * 0.6 && p <= max * 1.6;
+    const p = naive(s);
+    if (k === null || p === null) return true;
+    return p * k >= min * 0.6 && p * k <= max * 1.6;
   });
   console.log(`\n[2] 지난주 종가가 ${won(min)}~${won(max)} 인 종목 (마스터로 ${rough.length}개 추린 뒤 일봉 확인, 1~2분 걸립니다)`);
   const found = [];
