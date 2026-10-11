@@ -2,16 +2,19 @@
 //
 // 1) 최근 2주 네이버 뉴스에서 "<키워드> 관련주/테마/수혜주" 기사에 이름이 나온 종목
 // 2) 마스터의 시가총액÷상장주식수로 가격대를 대충 거른 뒤, KIS 일봉으로 지난 1주 종가를 확인한 종목
-// 두 목록을 보여 줍니다. 1)에서 가격대에 드는 종목에 ★ 를 붙입니다.
+// 3) 2)의 종목마다 "종목명 + 키워드" 로 최근 30일 기사를 찾아, 기사가 있는 종목
+// 1)에서 가격대에 드는 종목에 ★ 를 붙입니다. 2)는 개수만 보여 주고, 실제 후보는 3)에 나옵니다.
 import { closeDb, db } from "../src/lib/db.ts";
 import { kstDate } from "../src/lib/market.ts";
 import { addDays } from "../src/modules/calendar/date.ts";
 import { fetchNews } from "../src/modules/briefing/naver.ts";
 import { fetchDailyPrices } from "../src/modules/backtest/prices.ts";
 
-const [kw = "발열", minArg = "1300", maxArg = "1600"] = process.argv.slice(2);
-const min = Number(minArg);
-const max = Number(maxArg);
+// 숫자가 아닌 인자는 전부 키워드로 붙입니다. "HBM 방열" 을 따옴표 없이 써도 됩니다.
+const args = process.argv.slice(2);
+const nums = args.filter((a) => /^\d+$/.test(a)).map(Number);
+const kw = args.filter((a) => !/^\d+$/.test(a)).join(" ") || "발열";
+const [min = 1300, max = 1600] = nums;
 const today = kstDate();
 const won = (v) => `${Math.round(v).toLocaleString("ko-KR")}원`;
 
@@ -77,10 +80,26 @@ try {
     const cs = await weekCloses(s.code);
     if (inRange(cs)) found.push({ s, cs });
   }
-  for (const { s, cs } of found.sort((a, b) => a.s.name.localeCompare(b.s.name, "ko"))) {
-    console.log(`  ${s.name} (${s.code} ${s.market}) ${s.sector_s ?? ""} · ${fmt(cs)}`);
+  // 3) 가격대 안 종목마다 "종목명 + 키워드" 로 최근 30일 기사를 찾습니다. 종목명과 키워드(여러 단어면 그중 하나)가 같이 들어간 기사만 셉니다.
+  const words = kw.split(/\s+/);
+  for (const f of found) {
+    try {
+      const items = await fetchNews(`${f.s.name} ${kw}`, today, { fromDay: addDays(today, -30), display: 30 });
+      f.news = items.filter((n) => {
+        const t = `${n.title} ${n.description}`;
+        return t.includes(f.s.name) && words.some((w) => t.includes(w));
+      });
+    } catch {
+      f.news = null;
+    }
   }
-  console.log(`  총 ${found.length}개`);
+  const withNews = found.filter((f) => f.news?.length).sort((a, b) => b.news.length - a.news.length);
+  console.log(`  총 ${found.length}개\n\n[3] 위 ${found.length}개 중 최근 30일 "${kw}" 기사에 함께 나온 종목`);
+  if (withNews.length === 0) console.log("  없음");
+  for (const { s, cs, news } of withNews) {
+    console.log(`  ${s.name} (${s.code} ${s.market}) 기사 ${news.length}건 · ${fmt(cs)}`);
+    for (const n of news.slice(0, 2)) console.log(`      ${n.day} ${n.title}`);
+  }
 } finally {
   await closeDb();
 }
