@@ -39,7 +39,7 @@ export default async function D1Detail({ params }: { params: Promise<{ secret: s
 
   return (
     <main className="wrap">
-      <div className="crumbs"><Link href={`/${secret}`}>← 내 화면</Link></div>
+      <div className="crumbs"><Link href={`/${secret}?tab=d1`}>← 종가매매</Link></div>
       <div className="spread">
         <h1>{r.name ?? symbol} <span className="muted num" style={{ fontSize: 15, fontWeight: 400 }}>{symbol}</span></h1>
         <span className={`tag ${l.cls}`}>{l.text}</span>

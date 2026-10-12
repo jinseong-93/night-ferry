@@ -222,6 +222,26 @@ footer {
   color: var(--text);
 }
 
+/* 탭. 고른 탭만 글자를 진하게 하고 밑줄을 긋습니다. */
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin: 24px 0 16px;
+}
+.tabs a {
+  padding: 10px 14px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  text-decoration: none;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.tabs a.on {
+  color: var(--text);
+  border-bottom-color: var(--text);
+}
+
 /* 숫자 타일. 핵심 수치를 한눈에. 값은 굵게, 이름은 흐리게. */
 .stats {
   display: grid;

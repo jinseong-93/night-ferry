@@ -46,7 +46,7 @@ export default async function SwingDetail({ params }: { params: Promise<{ secret
 
   return (
     <main className="wrap">
-      <div className="crumbs"><Link href={`/${secret}`}>← 내 화면</Link></div>
+      <div className="crumbs"><Link href={`/${secret}?tab=swing`}>← 테마 스윙</Link></div>
       <div className="spread">
         <h1>{p.name} <span className="muted num" style={{ fontSize: 15, fontWeight: 400 }}>{p.symbol}</span></h1>
         <span className={`tag ${l.cls}`}>{l.text}</span>

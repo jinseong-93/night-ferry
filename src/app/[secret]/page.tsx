@@ -41,9 +41,15 @@ function SwingRow({ p, base }: { p: SwingPickView; base: string }) {
   );
 }
 
-export default async function PrivatePage({ params }: { params: Promise<{ secret: string }> }) {
+type Tab = "d1" | "swing";
+
+export default async function PrivatePage({ params, searchParams }: {
+  params: Promise<{ secret: string }>; searchParams: Promise<{ tab?: string }>;
+}) {
   const { secret } = await params;
   requireSecret(secret);
+  // 탭은 주소로 고릅니다. 새로고침·뒤로 가기에도 보던 탭이 남습니다.
+  const tab: Tab = (await searchParams).tab === "swing" ? "swing" : "d1";
   const base = `/${secret}`;
   const today = kstDate();
 
@@ -63,65 +69,84 @@ export default async function PrivatePage({ params }: { params: Promise<{ secret
         종목을 누르면 차트와 추천 이유가 나옵니다.
       </p>
 
-      <h2>테마 스윙</h2>
-      <div className="stats">
-        <div className="stat"><div className="label">보유</div><div className="value">{holding.length}/{SWING_RULES.slots}자리</div></div>
-        <div className="stat"><div className="label">오늘 추천</div><div className="value">{todaySwing}건</div></div>
-        <div className="stat"><div className="label">청산</div><div className="value">{closed.length}건</div></div>
-        <div className="stat">
-          <div className="label">누적 손익</div>
-          <div className={`value ${tone(swingPnl)}`}>{closed.length ? signedWon(swingPnl) : "—"}</div>
-        </div>
-      </div>
-      {holding.length > 0 && (
-        <>
-          <p className="small muted" style={{ margin: "14px 0 6px" }}>보유 중</p>
-          <ul className="daylist">{holding.map((p) => <SwingRow key={p.id} p={p} base={base} />)}</ul>
-        </>
-      )}
-      <p className="small muted" style={{ margin: "14px 0 6px" }}>최근 추천</p>
-      {others.length === 0 ? (
-        <p className="muted small">아직 추천이 없습니다.</p>
-      ) : (
-        <ul className="daylist">{others.map((p) => <SwingRow key={p.id} p={p} base={base} />)}</ul>
-      )}
+      <nav className="tabs" aria-label="매매법">
+        <Link href={`${base}?tab=d1`} className={tab === "d1" ? "on" : ""} aria-current={tab === "d1" ? "page" : undefined}>
+          종가매매 <span className="muted small">하룻밤</span>
+        </Link>
+        <Link href={`${base}?tab=swing`} className={tab === "swing" ? "on" : ""} aria-current={tab === "swing" ? "page" : undefined}>
+          테마 스윙 <span className="muted small">최대 5일</span>
+        </Link>
+      </nav>
 
-      <h2>종가매매 (D1)</h2>
+      {tab === "d1" ? (
+        <section>
+          <p className="small muted" style={{ margin: "0 0 12px" }}>
+            장 마감 무렵 수급이 몰린 종목을 시간외 종가에 사서 다음 날 시초가에 팝니다.
+          </p>
       <div className="stats">
-        <div className="stat"><div className="label">추천</div><div className="value">{s.recommended}건</div></div>
-        <div className="stat"><div className="label">매수</div><div className="value">{s.bought}건</div></div>
-        <div className="stat">
-          <div className="label">승률</div>
-          <div className="value">{s.closed > 0 ? `${Math.round((s.wins / s.closed) * 100)}%` : "—"}</div>
+          <div className="stat"><div className="label">추천</div><div className="value">{s.recommended}건</div></div>
+          <div className="stat"><div className="label">매수</div><div className="value">{s.bought}건</div></div>
+          <div className="stat">
+            <div className="label">승률</div>
+            <div className="value">{s.closed > 0 ? `${Math.round((s.wins / s.closed) * 100)}%` : "—"}</div>
+          </div>
+          <div className="stat">
+            <div className="label">누적 손익</div>
+            <div className={`value ${tone(s.totalPnl)}`}>{s.closed ? signedWon(s.totalPnl) : "—"}</div>
+          </div>
         </div>
-        <div className="stat">
-          <div className="label">누적 손익</div>
-          <div className={`value ${tone(s.totalPnl)}`}>{s.closed ? signedWon(s.totalPnl) : "—"}</div>
-        </div>
-      </div>
-      {d1.length === 0 ? (
-        <p className="muted small">아직 기록이 없습니다.</p>
+        {d1.length === 0 ? (
+          <p className="muted small">아직 기록이 없습니다.</p>
+        ) : (
+          <ul className="daylist">
+            {d1.map((r) => {
+              const l = d1Label(r);
+              return (
+                <li key={`${r.krxDay}-${r.symbol}`}>
+                  <Link href={`${base}/d1/${r.krxDay}/${r.symbol}`}>
+                    <span>
+                      <span className="num muted small" style={{ marginRight: 8 }}>{krDay(r.krxDay)}</span>
+                      <span className="pick">{r.name ?? r.symbol}</span>{" "}
+                      {r.rationale && <span className="muted small">{r.rationale.kind}</span>}
+                    </span>
+                    <span className="row small" style={{ gap: 8 }}>
+                      {r.pnlRate !== null && <span className={`num ${tone(r.pnlRate)}`}>{pct(r.pnlRate, 2)}</span>}
+                      <span className={`tag ${l.cls}`}>{l.text}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        </section>
       ) : (
-        <ul className="daylist">
-          {d1.map((r) => {
-            const l = d1Label(r);
-            return (
-              <li key={`${r.krxDay}-${r.symbol}`}>
-                <Link href={`${base}/d1/${r.krxDay}/${r.symbol}`}>
-                  <span>
-                    <span className="num muted small" style={{ marginRight: 8 }}>{krDay(r.krxDay)}</span>
-                    <span className="pick">{r.name ?? r.symbol}</span>{" "}
-                    {r.rationale && <span className="muted small">{r.rationale.kind}</span>}
-                  </span>
-                  <span className="row small" style={{ gap: 8 }}>
-                    {r.pnlRate !== null && <span className={`num ${tone(r.pnlRate)}`}>{pct(r.pnlRate, 2)}</span>}
-                    <span className={`tag ${l.cls}`}>{l.text}</span>
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <section>
+          <p className="small muted" style={{ margin: "0 0 12px" }}>
+            아침 기사로 고른 테마 종목을 지정가로 사서 손절·목표·5거래일째 정리로 빠져나옵니다.
+          </p>
+      <div className="stats">
+          <div className="stat"><div className="label">보유</div><div className="value">{holding.length}/{SWING_RULES.slots}자리</div></div>
+          <div className="stat"><div className="label">오늘 추천</div><div className="value">{todaySwing}건</div></div>
+          <div className="stat"><div className="label">청산</div><div className="value">{closed.length}건</div></div>
+          <div className="stat">
+            <div className="label">누적 손익</div>
+            <div className={`value ${tone(swingPnl)}`}>{closed.length ? signedWon(swingPnl) : "—"}</div>
+          </div>
+        </div>
+        {holding.length > 0 && (
+          <>
+            <p className="small muted" style={{ margin: "14px 0 6px" }}>보유 중</p>
+            <ul className="daylist">{holding.map((p) => <SwingRow key={p.id} p={p} base={base} />)}</ul>
+          </>
+        )}
+        <p className="small muted" style={{ margin: "14px 0 6px" }}>최근 추천</p>
+        {others.length === 0 ? (
+          <p className="muted small">아직 추천이 없습니다.</p>
+        ) : (
+          <ul className="daylist">{others.map((p) => <SwingRow key={p.id} p={p} base={base} />)}</ul>
+        )}
+        </section>
       )}
 
       <footer>
