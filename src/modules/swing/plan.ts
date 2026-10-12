@@ -50,6 +50,9 @@ export function planPicks(opts: {
       const e = eligibility(f);
       if (!e.ok) { dropped.push({ symbol: p.symbol, why: e.why }); continue; }
       if (!(f.prevClose > 0)) { dropped.push({ symbol: p.symbol, why: "전일 종가를 모름" }); continue; }
+      // 자리를 나누기 전에 거릅니다. 살 수 없는 고가주가 하루 신규 한도를 먼저 차지하면 살 수 있는 종목까지 빠집니다(2026-10-12).
+      const high = buyLimit(f.prevClose, p.buyHigh);
+      if (qtyFor(high, opts.cash) < 1) { dropped.push({ symbol: p.symbol, why: `1주 ${high.toLocaleString()}원을 살 현금·자리 금액이 없음` }); continue; }
       candidates.push({ theme: t.name, evidence, pick: p });
     }
   }
