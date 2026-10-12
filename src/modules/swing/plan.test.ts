@@ -22,6 +22,19 @@ describe("planPicks", () => {
     expect(r.picks[0]!.stop).toBe(9_600);
   });
 
+  it("살 수 없는 고가주가 하루 신규 한도를 차지하지 않는다 (2026-10-12)", () => {
+    const r = planPicks({
+      ...base,
+      brief: brief([{ name: "반도체", why: "", evidence: [1], picks: [
+        pick("005930", { buyHigh: 251_000 }), pick("000660", { buyHigh: 1_610_000 }), pick("000001"), pick("000002"),
+      ] }]),
+      facts: new Map([fact("005930", 250_000), fact("000660", 1_600_000), fact("000001"), fact("000002")]),
+    });
+    expect(r.picks.map((p) => p.symbol)).toEqual(["000001", "000002"]);
+    expect(r.dropped.filter((d) => d.why.includes("살 현금")).map((d) => d.symbol)).toEqual(["005930", "000660"]);
+    expect(r.dropped.some((d) => d.why.includes("한도"))).toBe(false);
+  });
+
   it("마스터에 없는 코드는 버린다 (LLM 이 지어낸 코드)", () => {
     const r = planPicks({ ...base, brief: brief([{ name: "x", why: "", evidence: [1], picks: [pick("999999")] }]), facts: new Map() });
     expect(r.picks).toEqual([]);

@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { MODEL } from "@/modules/briefing/analyze";
+import { SLOT_KRW } from "@/modules/swing/rules";
 
 export const BriefSchema = z.object({
   market: z.string().describe("한국어 한두 문장. 간밤 미국장과 최근 국내 흐름 요약. 사실만"),
@@ -60,6 +61,7 @@ const SYSTEM = `당신은 한국 주식 개인 투자자의 스윙 매매(최대
 - evidence 에는 입력의 기사 번호만 씁니다. 없는 번호를 쓰지 않습니다.
 - 종목코드는 입력에 나온 6자리 코드만 씁니다. 기억으로 코드를 만들지 않습니다.
 - 가격은 원 단위 정수입니다. 손절가는 매수가보다 낮게, 목표가는 높게 둡니다. 범위는 프로그램이 다시 자릅니다.
+- 한 종목에 쓰는 돈은 약 ${SLOT_KRW.toLocaleString()}원입니다. 1주 가격이 이보다 비싼 종목은 살 수 없으니 고르지 않습니다.
 - 이미 많이 오른 종목(최근 상한가, 며칠 연속 급등)을 쫓지 않도록 조심합니다.
 - 결정은 사람이 합니다. 당신의 출력은 참고 자료입니다.
 
