@@ -15,8 +15,9 @@ export type Candle = { time: string; open: number; high: number; low: number; cl
 export type PriceLine = { price: number; label: string; kind: "buy" | "sell" | "stop" | "target" };
 export type DayMark = { time: string; label: string; kind: "buy" | "sell" | "pick" };
 
-function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+/** 차트 상자 기준으로 읽습니다. 비공개 화면은 `.term` 범위에서 색 변수를 덮어씁니다. */
+function cssVar(el: HTMLElement, name: string): string {
+  return getComputedStyle(el).getPropertyValue(name).trim();
 }
 
 /** "#rrggbb" 를 투명도 있는 색으로. 거래량 막대를 흐리게 칠할 때만 씁니다. */
@@ -40,8 +41,8 @@ export function PriceChart({ candles, lines = [], marks = [], height = 320 }: {
     const draw = () => {
       chart?.remove();
       const c = {
-        up: cssVar("--up"), down: cssVar("--down"), text: cssVar("--text-muted"),
-        border: cssVar("--border"), accent: cssVar("--accent"),
+        up: cssVar(el, "--up"), down: cssVar(el, "--down"), text: cssVar(el, "--text-muted"),
+        border: cssVar(el, "--border"), accent: cssVar(el, "--accent"),
       };
       chart = createChart(el, {
         height,
@@ -57,6 +58,13 @@ export function PriceChart({ candles, lines = [], marks = [], height = 320 }: {
       const price = chart.addSeries(CandlestickSeries, {
         upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down,
         priceLineVisible: false,
+        // 목표·손절선이 화면 밖으로 나가지 않게 가격 범위에 선 값을 넣습니다.
+        autoscaleInfoProvider: (base: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+          const r = base();
+          if (!r || lines.length === 0) return r;
+          const ps = lines.map((l) => l.price);
+          return { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, ...ps), maxValue: Math.max(r.priceRange.maxValue, ...ps) } };
+        },
       });
       price.setData(candles.map((k) => ({ time: k.time as Time, open: k.open, high: k.high, low: k.low, close: k.close })));
       price.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.26 } });

@@ -54,7 +54,7 @@ function settle(buy: number, sell: number, qty: number) {
  * 매도는 **다음 거래일의 매도 주문**을 찾습니다. 같은 종목을 여러 날 산 적이
  * 없어서 (종목, 매수일 이후 첫 매도)로 맞춰도 충분합니다.
  */
-export async function tradeHistory(limit = 60, only?: { krxDay: string; symbol: string }): Promise<TradeResult[]> {
+export async function tradeHistory(limit = 60): Promise<TradeResult[]> {
   const sql = db();
   const rows = await sql<{
     krx_day: string; symbol: string; name: string | null; rationale: unknown;
@@ -87,7 +87,6 @@ export async function tradeHistory(limit = 60, only?: { krxDay: string; symbol: 
       where sells.symbol = s.symbol and sells.krx_day > s.krx_day
       order by sells.krx_day limit 1
     ) x on true
-    ${only ? sql`where s.krx_day = ${only.krxDay} and s.symbol = ${only.symbol}` : sql``}
     order by s.krx_day desc, s.symbol
     limit ${limit}
   `;
@@ -149,11 +148,6 @@ export function summarize(rows: readonly TradeResult[]): Summary {
   };
 }
 
-/** D1 추천 한 건. 없으면 null */
-export async function tradeOne(krxDay: string, symbol: string): Promise<TradeResult | null> {
-  return (await tradeHistory(1, { krxDay, symbol }))[0] ?? null;
-}
-
 // ── 테마 스윙 ──────────────────────────────────────────────────────────
 
 export type SwingPosition = {
@@ -203,7 +197,7 @@ type SwingRow = {
   p_sell_reason: string | null; p_sell_price: number | null; p_sold_day: string | null;
 };
 
-async function swingRows(where: { id?: number; limit?: number }): Promise<SwingPickView[]> {
+async function swingRows(limit: number): Promise<SwingPickView[]> {
   const sql = db();
   const rows = await sql<SwingRow[]>`
     select p.id, to_char(p.krx_day,'YYYY-MM-DD') as krx_day, p.symbol, p.name, p.theme, p.reason, p.evidence,
@@ -214,9 +208,8 @@ async function swingRows(where: { id?: number; limit?: number }): Promise<SwingP
     from swing_picks p
     left join swing_briefs b on b.krx_day = p.krx_day
     left join swing_positions s on s.pick_id = p.id
-    ${where.id !== undefined ? sql`where p.id = ${where.id}` : sql``}
     order by p.krx_day desc, p.id
-    limit ${where.limit ?? 1}
+    limit ${limit}
   `;
   return rows.map((r) => {
     const out = asJson<{ market?: string; themes?: { name?: string; why?: string }[] }>(r.output);
@@ -243,9 +236,69 @@ async function swingRows(where: { id?: number; limit?: number }): Promise<SwingP
 
 /** 최근 테마 스윙 추천(최신순). 보유·청산 상태를 같이 붙입니다. */
 export function swingPicks(limit = 40): Promise<SwingPickView[]> {
-  return swingRows({ limit });
+  return swingRows(limit);
 }
 
-export async function swingPick(id: number): Promise<SwingPickView | null> {
-  return (await swingRows({ id }))[0] ?? null;
+// ── 타임라인 ────────────────────────────────────────────────────────────
+
+export type TimelineItem = { at: string; text: string; tone: "up" | "down" | "flat" };
+
+const KST_TIME = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+const at = (d: Date) => KST_TIME.format(d);
+const KIND: Record<string, string> = { buy: "매수", stop: "스톱", cancel: "취소", sell: "매도" };
+const STATUS: Record<string, string> = { reserved: "예약", sent: "접수", failed: "실패", dry_run: "모의" };
+
+/** 테마 스윙 추천 하나의 흐름. 추천 → 응답 → 주문들(시간순). */
+export async function swingTimeline(pickId: number): Promise<TimelineItem[]> {
+  const sql = db();
+  const [p] = await sql<{ created_at: Date; responded_at: Date | null; response: string }[]>`
+    select created_at, responded_at, response from swing_picks where id = ${pickId}
+  `;
+  if (!p) return [];
+  const items: (TimelineItem & { t: number })[] = [{ t: +p.created_at, at: at(p.created_at), text: "추천", tone: "flat" }];
+  if (p.responded_at) {
+    const txt = p.response === "approved" ? "매수 승인" : p.response === "skipped" ? "건너뜀" : p.response;
+    items.push({ t: +p.responded_at, at: at(p.responded_at), text: txt, tone: "flat" });
+  }
+  const orders = await sql<{ created_at: Date; kind: string; side: string; qty: number; price: number | null; cond_price: number | null; status: string; error: string | null }[]>`
+    select o.created_at, o.kind, o.side, o.qty, o.price, o.cond_price, o.status, o.error
+    from swing_orders o join swing_positions s on s.id = o.position_id
+    where s.pick_id = ${pickId} order by o.created_at
+  `;
+  for (const o of orders) {
+    const px = o.cond_price ?? o.price;
+    items.push({
+      t: +o.created_at, at: at(o.created_at),
+      text: `${KIND[o.kind] ?? o.kind} ${px ? `${px.toLocaleString()} ` : ""}× ${o.qty} ${STATUS[o.status] ?? o.status}${o.error ? ` (${o.error.slice(0, 40)})` : ""}`,
+      tone: o.status === "failed" ? "down" : o.side === "buy" ? "up" : o.side === "sell" ? "down" : "flat",
+    });
+  }
+  return items.sort((a, b) => a.t - b.t).map(({ t: _t, ...r }) => r);
+}
+
+/** D1 추천 하나의 흐름. 선정 → 매수 주문 → 다음 매도 주문. */
+export async function d1Timeline(krxDay: string, symbol: string): Promise<TimelineItem[]> {
+  const sql = db();
+  const [s] = await sql<{ created_at: Date; approved: boolean | null }[]>`
+    select created_at, approved from selections where krx_day = ${krxDay} and symbol = ${symbol}
+  `;
+  if (!s) return [];
+  const items: TimelineItem[] = [{ at: at(s.created_at), text: s.approved === false ? "선정 · 쉼 선택" : "선정", tone: "flat" }];
+  const orders = await sql<{ created_at: Date; side: string; qty: number; ref_price: string | null; filled_price: string | null; status: string }[]>`
+    (select created_at, side, qty, ref_price::text, filled_price::text, status from orders
+      where symbol = ${symbol} and side = 'buy' and krx_day = ${krxDay})
+    union all
+    (select created_at, side, qty, ref_price::text, filled_price::text, status from orders
+      where symbol = ${symbol} and side = 'sell' and krx_day > ${krxDay} order by krx_day limit 1)
+    order by created_at
+  `;
+  for (const o of orders) {
+    const px = Number(o.filled_price ?? o.ref_price ?? 0);
+    items.push({
+      at: at(o.created_at),
+      text: `${o.side === "buy" ? "매수" : "매도"} ${px > 0 ? `${px.toLocaleString()} ` : ""}× ${o.qty} ${o.filled_price ? "체결" : (STATUS[o.status] ?? o.status)}`,
+      tone: o.status === "failed" ? "down" : o.side === "buy" ? "up" : "down",
+    });
+  }
+  return items;
 }

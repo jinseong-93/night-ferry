@@ -222,26 +222,6 @@ footer {
   color: var(--text);
 }
 
-/* 탭. 고른 탭만 글자를 진하게 하고 밑줄을 긋습니다. */
-.tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--border);
-  margin: 24px 0 16px;
-}
-.tabs a {
-  padding: 10px 14px;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
-  text-decoration: none;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-.tabs a.on {
-  color: var(--text);
-  border-bottom-color: var(--text);
-}
-
 /* 숫자 타일. 핵심 수치를 한눈에. 값은 굵게, 이름은 흐리게. */
 .stats {
   display: grid;
@@ -282,31 +262,6 @@ footer {
   padding: 24px;
 }
 
-/* 가격 표. 이름 · 값 두 칸. */
-.prices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 0 20px;
-  margin: 0;
-  font-size: 13px;
-}
-.prices div {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 0;
-  border-bottom: 1px dashed var(--border);
-}
-.prices dt {
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.prices dd {
-  margin: 0;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
 /* 상태 태그 색. .tag 의 흐린 글자색보다 뒤에 와야 이깁니다. 테두리도 글자색을 따라갑니다. */
 .tag.up {
   color: var(--up);
@@ -315,25 +270,6 @@ footer {
 .tag.down {
   color: var(--down);
   border-color: currentColor;
-}
-
-.crumbs {
-  font-size: 13px;
-  margin-bottom: 14px;
-}
-.crumbs a {
-  color: var(--text-muted);
-  text-decoration: none;
-}
-
-/* 근거 기사 목록 */
-.links {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  font-size: 13px;
-}
-.links li {
-  margin: 3px 0;
 }
 
 @media (max-width: 480px) {
@@ -346,5 +282,359 @@ footer {
   .daylist a {
     flex-direction: column;
     gap: 4px;
+  }
+}
+
+/* ── 비공개 화면: HTS 스타일 (2026-10-12) ─────────────────────────
+   항상 어두운 화면입니다. 새 색을 만들지 않고 위 다크 토큰 값을 이 범위에 그대로 씁니다.
+   목업 A(context-notes 2026-10-12)를 따랐습니다. */
+.term {
+  --bg: #0c0c0e;
+  --surface: #161619;
+  --border: #2a2a30;
+  --text: #f4f4f5;
+  --text-muted: #a1a1aa;
+  --accent: #60a5fa;
+  --up: #f87171;
+  --down: #60a5fa;
+  --flat: #a1a1aa;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.term a {
+  color: inherit;
+  text-decoration: none;
+}
+.term .topbar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 16px;
+  height: 44px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  white-space: nowrap;
+  overflow-x: auto;
+}
+.term .topbar .brand {
+  font-weight: 700;
+  font-size: 15px;
+}
+.term .kpi {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.term .kpi .l {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.term .kpi .v {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.term .clock {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.term .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.term .dot.live {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+
+.term .panes {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 300px;
+  gap: 1px;
+  background: var(--border);
+  min-height: calc(100vh - 44px);
+}
+.term .pane {
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.term .ph {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.term .ph .muted {
+  font-weight: 400;
+  font-size: 12px;
+}
+
+/* 왼쪽 목록 */
+.term .ttabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+}
+.term .ttabs a {
+  flex: 1;
+  text-align: center;
+  padding: 10px 0;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-weight: 600;
+}
+.term .ttabs a.on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.term .sec {
+  padding: 10px 12px 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.term .item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.term .item:hover {
+  background: var(--surface);
+}
+.term .item.sel {
+  background: var(--surface);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.term .item .n {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term .item .s {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term .item .r {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.term .item .rc {
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.term .badge {
+  display: inline-block;
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  margin-left: 6px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+.term .empty {
+  padding: 16px 12px;
+  color: var(--text-muted);
+}
+
+/* 가운데 */
+.term .head {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.term .head .nm {
+  font-size: 18px;
+  font-weight: 700;
+}
+.term .head .cd {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-left: 6px;
+}
+.term .head .big {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.term .head .chg {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.term .per {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+.term .per a {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.term .per a.on {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+.term .chart {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.term .why {
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.term .why h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.term .why .link {
+  display: block;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--border);
+}
+.term .why .link:hover {
+  color: var(--accent);
+}
+.term .tagx {
+  display: inline-block;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text-muted);
+  margin: 0 6px 6px 0;
+}
+
+/* 오른쪽 */
+.term .box {
+  padding: 8px 12px 12px;
+}
+.term .lv {
+  display: grid;
+  grid-template-columns: 52px 1fr 64px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.term .lv .k {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.term .lv .pv {
+  text-align: right;
+  font-weight: 600;
+}
+.term .lv .pc {
+  text-align: right;
+  font-size: 12px;
+}
+.term .lv.cur {
+  background: var(--surface);
+  margin: 0 -12px;
+  padding: 7px 12px;
+}
+.term .range {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  position: relative;
+  margin: 12px 0 4px;
+}
+.term .range .fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+}
+.term .range i {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 14px;
+  background: var(--text);
+}
+.term .rangelab {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.term .kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--border);
+}
+.term .kv > :first-child {
+  color: var(--text-muted);
+}
+.term .kv > :last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.term .tl {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.term .tl div {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  padding: 3px 0;
+}
+.term .tl .t {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.term .foot {
+  padding: 10px 12px;
+  margin-top: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
+}
+
+/* 좁은 화면: 세로로 쌓습니다. 목록 → 차트 → 정보 순 */
+@media (max-width: 900px) {
+  .term .panes {
+    grid-template-columns: 1fr;
+  }
+  .term .why {
+    grid-template-columns: 1fr;
+  }
+  .term .clock .num {
+    display: none;
   }
 }
