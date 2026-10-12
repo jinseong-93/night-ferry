@@ -1,4 +1,4 @@
-// 비공개 매매 기록. **아는 사람만 아는 주소**로 들어옵니다.
+// 비공개 첫 화면. 테마 스윙·종가매매 추천과 보유를 모아 보고, 종목을 누르면 차트·이유 상세로 갑니다.
 //
 // 경로를 코드에 박지 않고 `PRIVATE_PAGE_PATH` 환경변수에서 읽습니다.
 // 저장소를 공개하면 박아둔 경로는 그대로 노출됩니다. 환경변수면 그렇지 않습니다.
@@ -7,135 +7,126 @@
 // 기록·북마크·referer 로 샐 수 있고 시도 횟수 제한도 없습니다.
 // 비밀번호보다 약하지만, 본인 혼자 쓰는 화면이라 편의를 택했습니다.
 //
-// 공개 웹(/)과 달리 잔고·주문·수익률을 보여줍니다. 공개 원칙(CLAUDE.md)은
-// 공개 웹에만 적용됩니다.
-import { notFound } from "next/navigation";
+// 공개 웹(/)과 달리 잔고·주문·수익률·진행 중 추천을 보여줍니다. 공개 원칙(CLAUDE.md)은
+// 공개 웹에만 적용됩니다. 읽기 전용입니다 — 승인·주문은 텔레그램으로만 합니다(안전 규칙 2).
+import Link from "next/link";
 import { krDay, pct, tone } from "@/app/_lib/format";
-import { summarize, tradeHistory } from "@/app/_lib/privateData";
+import { summarize, swingPicks, tradeHistory, type SwingPickView } from "@/app/_lib/privateData";
+import { d1Label, signedWon, swingLabel } from "@/app/_lib/privateLabels";
+import { requireSecret } from "@/app/_lib/privateGate";
+import { kstDate } from "@/lib/market";
+import { SWING_RULES } from "@/modules/swing/rules";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "매매 기록 · 밤배", robots: { index: false, follow: false } };
+export const metadata = { title: "내 화면 · 밤배", robots: { index: false, follow: false } };
 
-const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
+const OPEN = new Set(["buying", "open", "closing"]);
 
-/** 매수까지 갔는지를 한 단어로. 왜 안 샀는지가 중요합니다. */
-function buyLabel(r: { buyStatus: string | null; approved: boolean | null }): { text: string; cls: string } {
-  if (r.buyStatus === "sent") return { text: "매수", cls: "up" };
-  if (r.buyStatus === "failed") return { text: "주문 실패", cls: "down" };
-  if (r.buyStatus === "dry_run") return { text: "모의", cls: "flat" };
-  if (r.approved === false) return { text: "쉼 선택", cls: "flat" };
-  if (r.approved === null) return { text: "미승인", cls: "flat" };
-  return { text: "미매수", cls: "flat" };
+function SwingRow({ p, base }: { p: SwingPickView; base: string }) {
+  const l = swingLabel(p);
+  return (
+    <li>
+      <Link href={`${base}/swing/${p.id}`}>
+        <span>
+          <span className="num muted small" style={{ marginRight: 8 }}>{krDay(p.krxDay)}</span>
+          <span className="pick">{p.name}</span>{" "}
+          <span className="muted small">{p.theme}</span>
+        </span>
+        <span className="row small" style={{ gap: 8 }}>
+          {p.pnlRate !== null && <span className={`num ${tone(p.pnlRate)}`}>{pct(p.pnlRate, 2)}</span>}
+          <span className={`tag ${l.cls}`}>{l.text}</span>
+        </span>
+      </Link>
+    </li>
+  );
 }
 
 export default async function PrivatePage({ params }: { params: Promise<{ secret: string }> }) {
   const { secret } = await params;
-  const expected = process.env["PRIVATE_PAGE_PATH"];
-  // 설정이 없으면 열지 않습니다. 누락이 구멍이 되면 안 됩니다(안전 규칙 5).
-  if (!expected || secret !== expected) notFound();
+  requireSecret(secret);
+  const base = `/${secret}`;
+  const today = kstDate();
 
-  const rows = await tradeHistory(60);
-  const s = summarize(rows);
+  const [d1, swing] = await Promise.all([tradeHistory(60), swingPicks(40)]);
+  const s = summarize(d1);
+  const holding = swing.filter((p) => p.position && OPEN.has(p.position.status));
+  const others = swing.filter((p) => !holding.includes(p));
+  const closed = swing.filter((p) => p.pnl !== null);
+  const swingPnl = closed.reduce((a, p) => a + (p.pnl ?? 0), 0);
+  const todaySwing = swing.filter((p) => p.krxDay === today).length;
 
   return (
     <main className="wrap">
-      <h1>매매 기록</h1>
+      <h1>내 화면</h1>
       <p className="muted small" style={{ marginTop: 0 }}>
-        본인만 보는 화면입니다. 공개 웹에는 이 정보가 없습니다.
-        주소를 아는 사람은 누구나 볼 수 있으니 공유하지 마세요.
+        본인만 보는 화면입니다. 주소를 아는 사람은 누구나 볼 수 있으니 공유하지 마세요.
+        종목을 누르면 차트와 추천 이유가 나옵니다.
       </p>
 
-      <div className="card" style={{ marginTop: 20 }}>
-        <ul className="bars">
-          <li><span>추천</span><span className="num">{s.recommended}건</span></li>
-          <li><span>매수</span><span className="num">{s.bought}건</span></li>
-          <li><span>청산 완료</span><span className="num">{s.closed}건</span></li>
-          <li>
-            <span>승률</span>
-            <span className="num">{s.closed > 0 ? `${((s.wins / s.closed) * 100).toFixed(1)}% (${s.wins}/${s.closed})` : "—"}</span>
-          </li>
-          <li>
-            <span><strong>누적 손익</strong></span>
-            <span className={`num ${tone(s.totalPnl)}`}><strong>{s.totalPnl >= 0 ? "+" : ""}{won(s.totalPnl)}</strong></span>
-          </li>
-        </ul>
-        <p className="muted small" style={{ margin: "10px 0 0" }}>
-          수수료 0.0140527% ×2 와 거래세 0.20% 를 뺀 금액입니다.
-        </p>
+      <h2>테마 스윙</h2>
+      <div className="stats">
+        <div className="stat"><div className="label">보유</div><div className="value">{holding.length}/{SWING_RULES.slots}자리</div></div>
+        <div className="stat"><div className="label">오늘 추천</div><div className="value">{todaySwing}건</div></div>
+        <div className="stat"><div className="label">청산</div><div className="value">{closed.length}건</div></div>
+        <div className="stat">
+          <div className="label">누적 손익</div>
+          <div className={`value ${tone(swingPnl)}`}>{closed.length ? signedWon(swingPnl) : "—"}</div>
+        </div>
       </div>
+      {holding.length > 0 && (
+        <>
+          <p className="small muted" style={{ margin: "14px 0 6px" }}>보유 중</p>
+          <ul className="daylist">{holding.map((p) => <SwingRow key={p.id} p={p} base={base} />)}</ul>
+        </>
+      )}
+      <p className="small muted" style={{ margin: "14px 0 6px" }}>최근 추천</p>
+      {others.length === 0 ? (
+        <p className="muted small">아직 추천이 없습니다.</p>
+      ) : (
+        <ul className="daylist">{others.map((p) => <SwingRow key={p.id} p={p} base={base} />)}</ul>
+      )}
 
-      <h2>일자별</h2>
-      {rows.length === 0 ? (
+      <h2>종가매매 (D1)</h2>
+      <div className="stats">
+        <div className="stat"><div className="label">추천</div><div className="value">{s.recommended}건</div></div>
+        <div className="stat"><div className="label">매수</div><div className="value">{s.bought}건</div></div>
+        <div className="stat">
+          <div className="label">승률</div>
+          <div className="value">{s.closed > 0 ? `${Math.round((s.wins / s.closed) * 100)}%` : "—"}</div>
+        </div>
+        <div className="stat">
+          <div className="label">누적 손익</div>
+          <div className={`value ${tone(s.totalPnl)}`}>{s.closed ? signedWon(s.totalPnl) : "—"}</div>
+        </div>
+      </div>
+      {d1.length === 0 ? (
         <p className="muted small">아직 기록이 없습니다.</p>
       ) : (
-        rows.map((r) => {
-          const b = buyLabel(r);
-          return (
-            <div className="card" key={`${r.krxDay}-${r.symbol}`}>
-              <div className="spread">
-                <h3>
-                  <span className="muted small num" style={{ marginRight: 8 }}>{krDay(r.krxDay)}</span>
-                  {r.name ?? r.symbol}
-                </h3>
-                <span className={`tag ${b.cls}`}>{b.text}</span>
-              </div>
-
-              <ul className="bars" style={{ marginTop: 10 }}>
-                <li>
-                  <span className="muted">추천 당시 종가</span>
-                  <span className="num">{r.close !== null ? won(r.close) : "—"}</span>
-                </li>
-                {r.buyStatus === "sent" && (
-                  <>
-                    <li>
-                      <span className="muted">매수</span>
-                      <span className="num">
-                        {r.buyPrice !== null ? won(r.buyPrice) : "—"} × {r.buyQty ?? 0}주
-                        {r.buyPriceIsEstimate && <span className="muted"> (주문가)</span>}
-                      </span>
-                    </li>
-                    <li>
-                      <span className="muted">매도 {r.sellDay ? `· ${krDay(r.sellDay)}` : ""}</span>
-                      <span className="num">
-                        {r.sellPrice !== null ? `${won(r.sellPrice)} × ${r.sellQty ?? 0}주` : "미청산"}
-                        {r.sellPriceIsEstimate && r.sellPrice !== null && <span className="muted"> (주문가)</span>}
-                      </span>
-                    </li>
-                    {r.pnl !== null && r.pnlRate !== null && (
-                      <li>
-                        <span><strong>손익</strong></span>
-                        <span className={`num ${tone(r.pnl)}`}>
-                          <strong>{pct(r.pnlRate, 2)} · {r.pnl >= 0 ? "+" : ""}{won(r.pnl)}</strong>
-                        </span>
-                      </li>
-                    )}
-                  </>
-                )}
-              </ul>
-
-              {r.rationale && (
-                <div style={{ marginTop: 10 }}>
-                  <div className="row small">
-                    <span className="tag">{r.rationale.kind}</span>
-                    <span className="tag">확신 {r.rationale.confidence}</span>
-                    {!r.rationale.durable && <span className="tag">단발 가능성</span>}
-                  </div>
-                  <p className="small" style={{ margin: "8px 0 0" }}>{r.rationale.summary}</p>
-                  {r.rationale.negative && (
-                    <p className="small down" style={{ margin: "6px 0 0" }}>
-                      불리한 재료: {r.rationale.negativeReason || "있음"}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })
+        <ul className="daylist">
+          {d1.map((r) => {
+            const l = d1Label(r);
+            return (
+              <li key={`${r.krxDay}-${r.symbol}`}>
+                <Link href={`${base}/d1/${r.krxDay}/${r.symbol}`}>
+                  <span>
+                    <span className="num muted small" style={{ marginRight: 8 }}>{krDay(r.krxDay)}</span>
+                    <span className="pick">{r.name ?? r.symbol}</span>{" "}
+                    {r.rationale && <span className="muted small">{r.rationale.kind}</span>}
+                  </span>
+                  <span className="row small" style={{ gap: 8 }}>
+                    {r.pnlRate !== null && <span className={`num ${tone(r.pnlRate)}`}>{pct(r.pnlRate, 2)}</span>}
+                    <span className={`tag ${l.cls}`}>{l.text}</span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       <footer>
-        체결 기록이 없으면 주문가로 표시하고 <span className="muted">(주문가)</span> 를 붙입니다.
-        시간외·NXT 수동 매수는 체결 조회에 안 잡히는 경우가 있습니다.
+        손익은 수수료 0.0140527% ×2 와 거래세 0.20% 를 뺀 금액입니다.
+        체결 기록이 없는 거래는 주문가로 계산합니다. 시간외·NXT 수동 매수는 체결 조회에 안 잡히는 경우가 있습니다.
       </footer>
     </main>
   );
