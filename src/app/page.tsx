@@ -33,15 +33,16 @@ export default async function Home() {
       </p>
 
       <h2>어떻게 검증했나</h2>
+      <div className="stats">
+        <div className="stat"><div className="label">측정 기간</div><div className="value">487 거래일</div></div>
+        <div className="stat"><div className="label">측정 대상</div><div className="value">2,570 종목</div></div>
+        <div className="stat"><div className="label">승률</div><div className="value">60.2%</div></div>
+        <div className="stat"><div className="label">하루 평균 후보</div><div className="value">1.4 종목</div></div>
+      </div>
       <div className="card">
-        <ul className="bars">
-          <li><span>측정 기간</span><span className="num muted">487 거래일 (2년)</span></li>
-          <li><span>측정 대상</span><span className="num muted">2,570 종목 · 일봉 121만 행</span></li>
-          <li><span>승률</span><span className="num muted">60.2%</span></li>
-          <li><span>하루 평균 후보</span><span className="num muted">1.4 종목</span></li>
-        </ul>
-        <p className="small muted" style={{ margin: "12px 0 0" }}>
-          조건을 앞 1년으로 정하고 <strong>손대지 않은 뒤 1년으로 다시 확인했습니다.</strong>
+        <p className="small muted" style={{ margin: 0 }}>
+          2년치 일봉 121만 행으로 측정했습니다.
+          조건을 앞 1년으로 정하고 <strong>손대지 않은 뒤 1년으로 다시 확인했습니다.</strong>{" "}
           같은 데이터로 조건을 고르고 같은 데이터로 확인하면 과최적화를 걸러낼 수 없습니다.
         </p>
       </div>

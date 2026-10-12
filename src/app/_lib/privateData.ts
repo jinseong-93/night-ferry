@@ -1,8 +1,8 @@
 // 비공개 화면이 읽는 데이터. **공개 웹과 섞지 마세요.**
 //
 // 공개 웹(publicData.ts)은 잔고·주문·수익률을 아예 쿼리하지 않습니다.
-// 이 파일은 반대로 그것들을 봅니다. 그래서 /my 경로에만 쓰고, 미들웨어가
-// 비밀번호로 막습니다. 한 파일에 섞으면 실수로 공개 화면에 새어 나갑니다.
+// 이 파일은 반대로 그것들을 봅니다. 그래서 PRIVATE_PAGE_PATH 화면(/[secret] 아래)에만 씁니다.
+// 한 파일에 섞으면 실수로 공개 화면에 새어 나갑니다.
 import { asJson, db } from "@/lib/db";
 import type { Rationale } from "@/modules/briefing";
 
@@ -12,6 +12,8 @@ export type TradeRow = {
   name: string | null;
   /** 추천 당시 종가 */
   close: number | null;
+  /** 추천 당시 지표. 기록이 없으면 null */
+  metrics: { changeRate: number; volumeRatio: number; tradeValue: number; closePosition: number } | null;
   rationale: Rationale | null;
   /** 승인했는가. null 이면 응답 없음 */
   approved: boolean | null;
@@ -52,7 +54,7 @@ function settle(buy: number, sell: number, qty: number) {
  * 매도는 **다음 거래일의 매도 주문**을 찾습니다. 같은 종목을 여러 날 산 적이
  * 없어서 (종목, 매수일 이후 첫 매도)로 맞춰도 충분합니다.
  */
-export async function tradeHistory(limit = 60): Promise<TradeResult[]> {
+export async function tradeHistory(limit = 60, only?: { krxDay: string; symbol: string }): Promise<TradeResult[]> {
   const sql = db();
   const rows = await sql<{
     krx_day: string; symbol: string; name: string | null; rationale: unknown;
@@ -85,12 +87,13 @@ export async function tradeHistory(limit = 60): Promise<TradeResult[]> {
       where sells.symbol = s.symbol and sells.krx_day > s.krx_day
       order by sells.krx_day limit 1
     ) x on true
+    ${only ? sql`where s.krx_day = ${only.krxDay} and s.symbol = ${only.symbol}` : sql``}
     order by s.krx_day desc, s.symbol
     limit ${limit}
   `;
 
   return rows.map((r) => {
-    const m = asJson<{ close?: number }>(r.metrics);
+    const m = asJson<{ close?: number; changeRate?: number; volumeRatio?: number; tradeValue?: number; closePosition?: number }>(r.metrics);
     const buyFilled = r.buy_filled ? Number(r.buy_filled) : null;
     const buyRef = r.buy_ref ? Number(r.buy_ref) : null;
     const sellFilled = r.sell_filled ? Number(r.sell_filled) : null;
@@ -108,6 +111,9 @@ export async function tradeHistory(limit = 60): Promise<TradeResult[]> {
       symbol: r.symbol,
       name: r.name,
       close: m?.close ?? buyRef ?? null,
+      metrics: m && m.changeRate !== undefined
+        ? { changeRate: Number(m.changeRate), volumeRatio: Number(m.volumeRatio ?? 0), tradeValue: Number(m.tradeValue ?? 0), closePosition: Number(m.closePosition ?? 0) }
+        : null,
       rationale: asJson<Rationale>(r.rationale),
       approved: r.approved,
       buyStatus: r.buy_status,
@@ -141,4 +147,105 @@ export function summarize(rows: readonly TradeResult[]): Summary {
     wins: closed.filter((r) => (r.pnl ?? 0) > 0).length,
     totalPnl: closed.reduce((a, r) => a + (r.pnl ?? 0), 0),
   };
+}
+
+/** D1 추천 한 건. 없으면 null */
+export async function tradeOne(krxDay: string, symbol: string): Promise<TradeResult | null> {
+  return (await tradeHistory(1, { krxDay, symbol }))[0] ?? null;
+}
+
+// ── 테마 스윙 ──────────────────────────────────────────────────────────
+
+export type SwingPosition = {
+  /** buying / open / closing / closed / cancelled */
+  status: string;
+  qty: number;
+  buyPrice: number | null;
+  boughtDay: string | null;
+  stopPrice: number;
+  targetPrice: number;
+  holdUntil: string | null;
+  /** stop / target / time / swap / manual */
+  sellReason: string | null;
+  sellPrice: number | null;
+  soldDay: string | null;
+};
+
+export type SwingPickView = {
+  id: number;
+  krxDay: string;
+  symbol: string;
+  name: string;
+  theme: string;
+  reason: string | null;
+  evidence: { title: string; link: string }[];
+  buyHigh: number;
+  stop: number;
+  target: number;
+  qty: number;
+  /** pending / approved / skipped / expired */
+  response: string;
+  /** 그날 분석의 테마 설명과 시황. 분석 기록이 없으면 null */
+  themeWhy: string | null;
+  market: string | null;
+  position: SwingPosition | null;
+  /** 청산까지 끝났을 때 비용 포함 손익 */
+  pnl: number | null;
+  pnlRate: number | null;
+};
+
+type SwingRow = {
+  id: string; krx_day: string; symbol: string; name: string | null; theme: string; reason: string | null;
+  evidence: unknown; buy_high: number; stop: number; target: number; qty: number; response: string;
+  output: unknown;
+  p_status: string | null; p_qty: number | null; p_buy_price: number | null; p_bought_day: string | null;
+  p_stop: number | null; p_target: number | null; p_hold_until: string | null;
+  p_sell_reason: string | null; p_sell_price: number | null; p_sold_day: string | null;
+};
+
+async function swingRows(where: { id?: number; limit?: number }): Promise<SwingPickView[]> {
+  const sql = db();
+  const rows = await sql<SwingRow[]>`
+    select p.id, to_char(p.krx_day,'YYYY-MM-DD') as krx_day, p.symbol, p.name, p.theme, p.reason, p.evidence,
+           p.buy_high, p.stop, p.target, p.qty, p.response, b.output,
+           s.status as p_status, s.qty as p_qty, s.buy_price as p_buy_price, to_char(s.bought_day,'YYYY-MM-DD') as p_bought_day,
+           s.stop_price as p_stop, s.target_price as p_target, to_char(s.hold_until,'YYYY-MM-DD') as p_hold_until,
+           s.sell_reason as p_sell_reason, s.sell_price as p_sell_price, to_char(s.sold_day,'YYYY-MM-DD') as p_sold_day
+    from swing_picks p
+    left join swing_briefs b on b.krx_day = p.krx_day
+    left join swing_positions s on s.pick_id = p.id
+    ${where.id !== undefined ? sql`where p.id = ${where.id}` : sql``}
+    order by p.krx_day desc, p.id
+    limit ${where.limit ?? 1}
+  `;
+  return rows.map((r) => {
+    const out = asJson<{ market?: string; themes?: { name?: string; why?: string }[] }>(r.output);
+    const position: SwingPosition | null = r.p_status === null ? null : {
+      status: r.p_status, qty: r.p_qty ?? 0, buyPrice: r.p_buy_price, boughtDay: r.p_bought_day,
+      stopPrice: r.p_stop ?? r.stop, targetPrice: r.p_target ?? r.target, holdUntil: r.p_hold_until,
+      sellReason: r.p_sell_reason, sellPrice: r.p_sell_price, soldDay: r.p_sold_day,
+    };
+    const done = position?.status === "closed" && position.buyPrice && position.sellPrice && position.qty > 0
+      ? settle(position.buyPrice, position.sellPrice, position.qty) : null;
+    const evidence = asJson<{ title?: string; link?: string }[]>(r.evidence);
+    return {
+      id: Number(r.id), krxDay: r.krx_day, symbol: r.symbol, name: r.name ?? r.symbol, theme: r.theme, reason: r.reason,
+      evidence: Array.isArray(evidence) ? evidence.map((e) => ({ title: String(e.title ?? ""), link: String(e.link ?? "") })) : [],
+      buyHigh: r.buy_high, stop: r.stop, target: r.target, qty: r.qty, response: r.response,
+      themeWhy: out?.themes?.find((t) => t.name === r.theme)?.why ?? null,
+      market: out?.market ?? null,
+      position,
+      pnl: done?.pnl ?? null,
+      pnlRate: done?.rate ?? null,
+    };
+  });
+}
+
+/** 최근 테마 스윙 추천(최신순). 보유·청산 상태를 같이 붙입니다. */
+export function swingPicks(limit = 40): Promise<SwingPickView[]> {
+  return swingRows({ limit });
+}
+
+export async function swingPick(id: number): Promise<SwingPickView | null> {
+  return (await swingRows({ id }))[0] ?? null;
 }
