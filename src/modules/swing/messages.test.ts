@@ -24,6 +24,19 @@ describe("briefMessage", () => {
     expect(text).toContain("📰 원전 수출 계약");
   });
 
+  it("매수하지 않는 날은 추천을 보여 주되 버튼을 달지 않는다", () => {
+    const { text, buttons } = briefMessage({
+      brief: { market: "", themes: [{ name: "원전", why: "수출 계약", evidence: [1], picks: [] }], holdings: [] },
+      picks: [p("000001", "원전")], pickIds: [11], dropped: [], cash: 0, openCount: 0, hhmm: "08:02",
+      noBuy: "주문가능현금 0원이 최소 100,000원보다 적습니다",
+    });
+    expect(buttons).toEqual([]);
+    expect(text).toContain("추천만 보냅니다");
+    expect(text).toContain("주문가능현금 0원이 최소 100,000원보다 적습니다");
+    expect(text).toContain("1. 종목000001 (000001)");
+    expect(text).toContain("(자리 금액 기준 참고)");
+  });
+
   it("추천이 없으면 버튼이 없고 이유를 적는다", () => {
     const ok = briefMessage({ brief: { market: "", themes: [], holdings: [] }, picks: [], pickIds: [], dropped: [], cash: 0, openCount: 3, hhmm: "08:05" });
     expect(ok.buttons).toEqual([]);
