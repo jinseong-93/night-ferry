@@ -48,6 +48,7 @@
     "probe:swing": "node --env-file-if-exists=.env.local scripts/probe-swing.mjs",
     "probe:gap": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/probe-gap-hold.mjs",
     "probe:volume": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/probe-volume.mjs",
+    "swing:preview": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/swing-preview.mjs",
     "find:stock": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs scripts/find-stock.mjs",
     "probe:target": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/probe-target.mjs"
   },

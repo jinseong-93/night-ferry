@@ -7,7 +7,10 @@ import { SWING_RULES } from "@/modules/swing/rules";
 const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
 const rate = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1)}%`;
 
-/** 08:00 추천. 종목마다 [매수] [건너뛰기] 버튼. 추천 id 는 picks 와 같은 순서입니다. */
+/**
+ * 08:00 추천. 종목마다 [매수] [건너뛰기] 버튼. 추천 id 는 picks 와 같은 순서입니다.
+ * noBuy 가 있으면 추천만 보냅니다 — 버튼이 없으니 승인될 수 없고, 주수는 자리 금액 기준 참고값입니다.
+ */
 export function briefMessage(opts: {
   brief: Brief | null;
   picks: readonly PlannedPick[];
@@ -16,8 +19,11 @@ export function briefMessage(opts: {
   cash: number;
   openCount: number;
   hhmm: string;
+  /** 매수하지 않는 이유. 있으면 추천만 보냅니다 */
+  noBuy?: string | null;
 }): { text: string; buttons: Button[][] } {
   const L = [`🧭 테마 스윙 (${opts.hhmm})`, `   가용 ${won(opts.cash)} · 보유 ${opts.openCount}/${SWING_RULES.slots}자리`];
+  if (opts.noBuy) L.push("", `🔕 추천만 보냅니다 — 오늘은 매수하지 않습니다`, `   ${opts.noBuy}`);
   if (opts.brief?.market) L.push("", opts.brief.market);
 
   const buttons: Button[][] = [];
@@ -34,9 +40,10 @@ export function briefMessage(opts: {
       n++;
       L.push(`${n}. ${p.name} (${p.symbol})`);
       if (p.reason) L.push(`   ${p.reason}`);
-      L.push(`   매수 ≤ ${won(p.buyHigh)} × ${p.qty}주 = 약 ${won(p.buyHigh * p.qty)}`);
+      L.push(`   매수 ≤ ${won(p.buyHigh)} × ${p.qty}주 = 약 ${won(p.buyHigh * p.qty)}${opts.noBuy ? " (자리 금액 기준 참고)" : ""}`);
       L.push(`   손절 ${won(p.stop)} (${rate(p.stopRate)}) · 목표 ${won(p.target)} (${rate(p.targetRate)})`);
       for (const e of p.evidence.slice(0, 2)) L.push(`   📰 ${e.title}`);
+      if (opts.noBuy) return;
       buttons.push([
         { text: `${n}번 매수`, data: `sw:buy:${opts.pickIds[i]}` },
         { text: `${n}번 건너뛰기`, data: `sw:skip:${opts.pickIds[i]}` },
