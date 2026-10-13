@@ -239,7 +239,7 @@ TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=         # 본인 chat_id. 이 값과 다르면 전부 무시
 TELEGRAM_WEBHOOK_SECRET=
 
-# 비공개 매매 기록 화면 주소. 예: jamong -> /jamong. 없으면 404 입니다.
+# 비공개 매매 기록 화면 주소. 짐작하기 어려운 긴 값으로 둡니다(예시 단어를 그대로 쓰지 마세요). 없으면 404 입니다.
 PRIVATE_PAGE_PATH=
 
 # 외부 데이터

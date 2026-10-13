@@ -155,6 +155,19 @@ const num = (v: string | undefined) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/**
+ * 매수가능조회 응답에서 주문에 쓸 금액을 고릅니다.
+ *
+ * `ord_psbl_cash` 는 결제된 현금만 셉니다. 판 지 이틀이 안 된 매도 대금(`ruse_psbl_amt`, 재사용 가능)이 빠져서,
+ * 아침에 팔고 오후에 사는 종가매매가 매번 "살 돈 없음"이 됐습니다(2026-10-13 실제 응답:
+ * ord_psbl_cash 18,838 · ruse_psbl_amt 431,657 · nrcvb_buy_amt 448,257). 미수 없이 살 수 있는 `nrcvb_buy_amt` 를 씁니다.
+ * 그 값이 없거나 0 이면 더 작은 쪽인 `ord_psbl_cash` 로 떨어집니다(안전한 쪽).
+ */
+export function orderableFrom(o: { ord_psbl_cash?: string; nrcvb_buy_amt?: string } | undefined): number {
+  const nrcvb = num(o?.nrcvb_buy_amt);
+  return nrcvb > 0 ? nrcvb : num(o?.ord_psbl_cash);
+}
+
 export class KisBroker implements Broker {
   // 파라미터 프로퍼티는 node 의 타입 제거 실행에서 안 되므로 필드로 둡니다.
   readonly account: () => KisAccount;
@@ -260,9 +273,7 @@ export class KisBroker implements Broker {
    * 실제로 주문에 쓸 수 있는 현금.
    *
    * `inquire-balance` 응답에는 이 값이 없어서 별도 조회가 필요합니다.
-   * 미수(외상)를 쓰지 않으므로 `nrcvb_buy_amt`(미수없는매수금액)를 우선합니다.
-   * 종목에 따라 증거금률이 달라 값이 조금씩 다른데, 현금 기준
-   * `ord_psbl_cash` 는 종목과 무관합니다.
+   * 미수(외상)를 쓰지 않으므로 `nrcvb_buy_amt`(미수없는매수금액)를 씁니다. 값을 고르는 규칙은 `orderableFrom`.
    */
   async orderableCash(): Promise<number> {
     const c = this.account();
@@ -282,7 +293,7 @@ export class KisBroker implements Broker {
         OVRS_ICLD_YN: "N",
       },
     });
-    return num(res.body.output?.ord_psbl_cash);
+    return orderableFrom(res.body.output);
   }
 
   async placeOrder(req: OrderRequest): Promise<OrderResult> {
