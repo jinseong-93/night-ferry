@@ -19,7 +19,7 @@
 | `docs/STRATEGY.md` | **전략 해설.** 종목 선정 방법·쉬는 이유·검증·한계를 한 번에 | 전략이 바뀔 때 |
 | `docs/DECISIONS.md` | 결정 9개(D1~D9)와 근거. 전부 확정됨 | 백테스트로 값이 바뀔 때 |
 | `docs/SETUP_API_KEYS.md` | API 키 발급 절차 | 발급 절차가 바뀔 때 |
-| `docs/THEME_PLAN.md` | 두 번째 매매법(테마 스윙) 계획. S2 코드 완료(`src/modules/swing/`), 배포 전 | 계획이 바뀔 때 |
+| `docs/THEME_PLAN.md` | 두 번째 매매법(테마 스윙) 계획. S2 코드 완료(`src/modules/swing/`). 2026-10-13 잠금 해제(실전) | 계획이 바뀔 때 |
 | `docs/DEPLOY.md` | 배포·웹훅·스케줄러 설정과 실전 전환 절차 | 배포 방식이 바뀔 때 |
 | `docs/reference/kis-api-map.md` | 로드맵 단계별로 어떤 KIS API를 쓰는지 | 새 API를 쓰게 될 때 |
 | `docs/BACKTEST_RESULT.md` | 2단계 백테스트 결과 | 새 검증을 할 때 |
@@ -41,6 +41,7 @@
 
 **실전 운영 시작 단계입니다.** `https://night-ferry-alpha.vercel.app` 에서 돌고 있고,
 **잠금이 풀려 있습니다** (`DRY_RUN=false`, `ALLOW_REAL_TRADING=yes`, 예수금 50만원).
+테마 스윙도 2026-10-13 부터 실전입니다(`SWING_DRY_RUN=false`, `SWING_ALLOW_REAL_TRADING=yes`, 50만원). 잠금을 바꾼 뒤에는 Production 배포를 다시 하고 `/api/health` 의 `locks` 로 확인하세요.
 
 로드맵 0~7단계가 코드로 완료됐습니다. 단계별 이력은 `checklist.md`, 결정 근거는
 `docs/DECISIONS.md`, 무엇을 왜 했는지는 `DEVLOG.md` 에 있습니다.
