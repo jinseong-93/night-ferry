@@ -35,3 +35,12 @@ export function d1Label(r: Pick<TradeResult, "buyStatus" | "approved">): Label {
 
 export const won = (v: number) => `${Math.round(v).toLocaleString()}원`;
 export const signedWon = (v: number) => `${v >= 0 ? "+" : ""}${won(v)}`;
+
+export const PURPOSE_LABEL: Record<string, string> = {
+  "swing-brief": "테마 스윙 아침 브리핑", "d1-reason": "종가매매 사유 분석", earnings: "미국 실적 일정",
+};
+/** 마이크로달러 → "$1.23". 1센트 미만은 소수 넷째 자리까지 보여 줍니다. */
+export const usd = (micro: number) => {
+  const v = micro / 1e6;
+  return `$${v > 0 && v < 0.01 ? v.toFixed(4) : v.toFixed(2)}`;
+};

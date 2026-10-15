@@ -15,8 +15,8 @@ import { MarketClock } from "@/app/_components/MarketClock";
 import { accountSummaries, quotes, type AccountSummary } from "@/app/_lib/accounts";
 import { loadCandles } from "@/app/_lib/candles";
 import { tone } from "@/app/_lib/format";
-import { d1Timeline, swingPicks, swingTimeline, tradeHistory } from "@/app/_lib/privateData";
-import { signedWon } from "@/app/_lib/privateLabels";
+import { d1Timeline, llmUsage, swingPicks, swingTimeline, tradeHistory } from "@/app/_lib/privateData";
+import { signedWon, usd } from "@/app/_lib/privateLabels";
 import { requireSecret } from "@/app/_lib/privateGate";
 import { kstDate } from "@/lib/market";
 import { addDays } from "@/modules/calendar/date";
@@ -57,8 +57,9 @@ export default async function Terminal({ params, searchParams }: {
     return `/${secret}?${u}`;
   };
 
-  const [d1, swing, accounts, cal] = await Promise.all([
+  const [d1, swing, accounts, cal, usage] = await Promise.all([
     tradeHistory(60), swingPicks(40), accountSummaries(), loadCalendar(today, today).catch(() => null),
+    llmUsage().catch(() => null),
   ]);
   const holding = swing.filter((p) => p.position && OPEN.has(p.position.status));
   const todayPicks = swing.filter((p) => p.krxDay === today && !holding.includes(p));
@@ -110,6 +111,7 @@ export default async function Terminal({ params, searchParams }: {
           )}
         </Kpi>
         <span className="kpi"><span className="l">테마 보유</span><span className="v">{holding.length}/{SWING_RULES.slots}</span></span>
+        <Link href={`/${secret}/usage`} className="kpi"><span className="l">이번 달 LLM</span><span className="v">{usage ? usd(usage.monthMicroUsd) : "—"}</span></Link>
         <MarketClock tradingDay={cal ? isTradingDay(today, cal) : false} />
       </header>
       <div className="panes">
