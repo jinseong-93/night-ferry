@@ -365,12 +365,30 @@ create table if not exists swing_orders (
 );
 create index if not exists swing_orders_krx_day_idx on swing_orders (krx_day desc);
 
+-- ── LLM 사용량 ──────────────────────────────────────────────────────────
+-- 호출 1건 = 1행. 비용은 그때 단가로 계산해 마이크로달러(1e-6 USD) 정수로 둡니다.
+-- 나중에 단가가 바뀌어도 지난 기록이 바뀌지 않게 합니다. 모르는 모델이면 비용은 null 입니다.
+create table if not exists llm_usage (
+  id                 bigserial primary key,
+  created_at         timestamptz not null default now(),
+  purpose            text not null,
+  model              text not null,
+  input_tokens       integer not null,
+  output_tokens      integer not null,
+  cache_write_tokens integer not null default 0,
+  cache_read_tokens  integer not null default 0,
+  web_searches       integer not null default 0,
+  cost_micro_usd     bigint
+);
+create index if not exists llm_usage_created_at_idx on llm_usage (created_at desc);
+
 -- 새 테이블은 RLS 가 꺼진 채 생깁니다(CLAUDE.md). 앱은 소유자(postgres)라 정책 없이 켜도 읽고 씁니다.
 alter table swing_settings enable row level security;
 alter table swing_briefs enable row level security;
 alter table swing_picks enable row level security;
 alter table swing_positions enable row level security;
 alter table swing_orders enable row level security;
+alter table llm_usage enable row level security;
 
 -- ── 마이그레이션 ────────────────────────────────────────────────────────
 --

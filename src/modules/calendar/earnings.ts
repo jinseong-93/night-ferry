@@ -10,6 +10,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { recordUsage } from "@/lib/llmUsage";
 import { etToInstant } from "@/modules/calendar/timezone";
 import type { MarketEvent } from "@/modules/calendar/events";
 import type { TrackedCompany } from "@/modules/calendar/trackedCompanies";
@@ -78,6 +79,7 @@ export async function fetchEarningsDates(
     }],
     output_config: { format: zodOutputFormat(EarningsSchema) },
   });
+  await recordUsage("earnings", MODEL, res.usage);
 
   return res.parsed_output?.results ?? [];
 }

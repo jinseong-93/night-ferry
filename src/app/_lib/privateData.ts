@@ -302,3 +302,48 @@ export async function d1Timeline(krxDay: string, symbol: string): Promise<Timeli
   }
   return items;
 }
+
+// ── LLM 사용량 ──────────────────────────────────────────────────────────
+
+export type UsagePurposeRow = {
+  purpose: string; calls: number; inputTokens: number; outputTokens: number; webSearches: number; costMicroUsd: number;
+};
+export type UsageDayRow = { day: string; byPurpose: Record<string, number>; costMicroUsd: number };
+export type UsageReport = { monthMicroUsd: number; byPurpose: UsagePurposeRow[]; days: UsageDayRow[] };
+
+/** 이번 달(KST) 용도별 합계와 최근 31일 일별 비용. 날짜는 KST 로 자릅니다. 단가를 모르는 호출은 비용 0 으로 셉니다. */
+export async function llmUsage(): Promise<UsageReport> {
+  const sql = db();
+  const kstDay = sql`(created_at at time zone 'Asia/Seoul')::date`;
+  const [purposes, days] = await Promise.all([
+    sql<{ purpose: string; calls: string; input: string; output: string; searches: string; cost: string }[]>`
+      select purpose, count(*) as calls, sum(input_tokens + cache_write_tokens + cache_read_tokens) as input,
+        sum(output_tokens) as output, sum(web_searches) as searches, coalesce(sum(cost_micro_usd), 0) as cost
+      from llm_usage
+      where date_trunc('month', ${kstDay}) = date_trunc('month', (now() at time zone 'Asia/Seoul')::date)
+      group by purpose order by cost desc
+    `,
+    sql<{ day: string; purpose: string; cost: string }[]>`
+      select to_char(${kstDay}, 'YYYY-MM-DD') as day, purpose, coalesce(sum(cost_micro_usd), 0) as cost
+      from llm_usage
+      where created_at >= now() - interval '31 days'
+      group by 1, 2 order by 1 desc
+    `,
+  ]);
+  const byPurpose = purposes.map((r) => ({
+    purpose: r.purpose, calls: Number(r.calls), inputTokens: Number(r.input), outputTokens: Number(r.output),
+    webSearches: Number(r.searches), costMicroUsd: Number(r.cost),
+  }));
+  const dayMap = new Map<string, UsageDayRow>();
+  for (const r of days) {
+    const d = dayMap.get(r.day) ?? { day: r.day, byPurpose: {}, costMicroUsd: 0 };
+    d.byPurpose[r.purpose] = Number(r.cost);
+    d.costMicroUsd += Number(r.cost);
+    dayMap.set(r.day, d);
+  }
+  return {
+    monthMicroUsd: byPurpose.reduce((a, r) => a + r.costMicroUsd, 0),
+    byPurpose,
+    days: [...dayMap.values()],
+  };
+}

@@ -11,6 +11,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { recordUsage } from "@/lib/llmUsage";
 import type { NewsItem } from "@/modules/briefing/naver";
 
 export const MODEL = "claude-opus-5";
@@ -127,6 +128,7 @@ export async function analyzeReason(input: AnalyzeInput): Promise<Rationale> {
     messages: [{ role: "user", content: buildPrompt(input) }],
     output_config: { format: zodOutputFormat(RationaleSchema) },
   });
+  await recordUsage("d1-reason", MODEL, res.usage);
 
   // 스키마 검증에 실패하면 "모른다"로 떨어집니다. 실패를 성공처럼 보이게 두지 않습니다.
   if (!res.parsed_output) {

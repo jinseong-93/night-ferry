@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { MODEL } from "@/modules/briefing/analyze";
+import { recordUsage } from "@/lib/llmUsage";
 import { SLOT_KRW } from "@/modules/swing/rules";
 
 export const BriefSchema = z.object({
@@ -123,5 +124,6 @@ export async function runBrief(input: BriefInput): Promise<Brief | null> {
     messages: [{ role: "user", content: buildBriefPrompt(input) }],
     output_config: { format: zodOutputFormat(BriefSchema) },
   });
+  await recordUsage("swing-brief", MODEL, res.usage);
   return res.parsed_output ?? null;
 }
