@@ -10,6 +10,9 @@ const rate = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(
 /**
  * 08:00 추천. 종목마다 [매수] [건너뛰기] 버튼. 추천 id 는 picks 와 같은 순서입니다.
  * noBuy 가 있으면 추천만 보냅니다 — 버튼이 없으니 승인될 수 없고, 주수는 자리 금액 기준 참고값입니다.
+ *
+ * 맨 위에 "오늘 결론"(사는지·안 사는지와 그 이유)을 둡니다. 시장 요약은 맨 아래로 내립니다.
+ * 결론이 시장 요약 밑에 묻혀 한눈에 안 보였습니다(2026-10-19).
  */
 export function briefMessage(opts: {
   brief: Brief | null;
@@ -23,40 +26,59 @@ export function briefMessage(opts: {
   noBuy?: string | null;
 }): { text: string; buttons: Button[][] } {
   const L = [`🧭 테마 스윙 (${opts.hhmm})`, `   가용 ${won(opts.cash)} · 보유 ${opts.openCount}/${SWING_RULES.slots}자리`];
-  if (opts.noBuy) L.push("", `🔕 추천만 보냅니다 — 오늘은 매수하지 않습니다`, `   ${opts.noBuy}`);
-  if (opts.brief?.market) L.push("", opts.brief.market);
 
-  const buttons: Button[][] = [];
-  if (opts.picks.length === 0) {
-    L.push("", opts.brief ? "오늘은 살 만한 추천이 없습니다." : "분석에 실패해 오늘은 추천이 없습니다.");
+  // 추천이 없는 이유. 분석 실패 > LLM 이 적은 이유 > 뺀 제안 > 기본 문구 순입니다.
+  const noPickWhy = !opts.brief
+    ? "분석에 실패했습니다"
+    : opts.brief.noPickReason.trim()
+      || (opts.dropped.length > 0 ? `제안 ${opts.dropped.length}건이 모두 매수 조건에서 빠졌습니다` : "근거가 충분한 테마가 없습니다");
+
+  L.push("", "■ 오늘 결론");
+  if (opts.noBuy) {
+    L.push("🔕 매수 안 함", `   이유: ${opts.noBuy}`);
+    L.push(opts.picks.length > 0 ? `   추천 ${opts.picks.length}종목은 참고로만 보냅니다(버튼 없음)` : `   추천도 없음: ${noPickWhy}`);
+  } else if (opts.picks.length > 0) {
+    L.push(`✅ 추천 ${opts.picks.length}종목 — 버튼으로 승인하면 09:00 지정가로 삽니다`);
+  } else {
+    L.push("📭 매수 안 함", `   이유: 추천 없음 — ${noPickWhy}`);
   }
 
-  let n = 0;
-  for (const theme of [...new Set(opts.picks.map((p) => p.theme))]) {
-    const why = opts.brief?.themes.find((t) => t.name === theme)?.why;
-    L.push("", `[${theme}]${why ? ` ${why}` : ""}`);
-    opts.picks.forEach((p, i) => {
-      if (p.theme !== theme) return;
-      n++;
-      L.push(`${n}. ${p.name} (${p.symbol})`);
-      if (p.reason) L.push(`   ${p.reason}`);
-      L.push(`   매수 ≤ ${won(p.buyHigh)} × ${p.qty}주 = 약 ${won(p.buyHigh * p.qty)}${opts.noBuy ? " (자리 금액 기준 참고)" : ""}`);
-      L.push(`   손절 ${won(p.stop)} (${rate(p.stopRate)}) · 목표 ${won(p.target)} (${rate(p.targetRate)})`);
-      for (const e of p.evidence.slice(0, 2)) L.push(`   📰 ${e.title}`);
-      if (opts.noBuy) return;
-      buttons.push([
-        { text: `${n}번 매수`, data: `sw:buy:${opts.pickIds[i]}` },
-        { text: `${n}번 건너뛰기`, data: `sw:skip:${opts.pickIds[i]}` },
-      ]);
-    });
+  const buttons: Button[][] = [];
+  const shownThemes = new Set<string>(); // 같은 테마 설명을 종목마다 되풀이하지 않습니다
+  if (opts.picks.length > 0) L.push("", "■ 추천 종목");
+  opts.picks.forEach((p, i) => {
+    const n = i + 1;
+    const themeWhy = opts.brief?.themes.find((t) => t.name === p.theme)?.why;
+    L.push(`${n}. ${p.name} (${p.symbol}) · ${p.theme}`);
+    if (p.reason) L.push(`   이유: ${p.reason}`);
+    if (themeWhy && !shownThemes.has(p.theme)) L.push(`   테마: ${themeWhy}`);
+    shownThemes.add(p.theme);
+    L.push(`   매수 ≤ ${won(p.buyHigh)} × ${p.qty}주 = 약 ${won(p.buyHigh * p.qty)}${opts.noBuy ? " (자리 금액 기준 참고)" : ""}`);
+    L.push(`   손절 ${won(p.stop)} (${rate(p.stopRate)}) · 목표 ${won(p.target)} (${rate(p.targetRate)})`);
+    for (const e of p.evidence.slice(0, 2)) L.push(`   📰 ${e.title}`);
+    if (opts.noBuy) return;
+    buttons.push([
+      { text: `${n}번 매수`, data: `sw:buy:${opts.pickIds[i]}` },
+      { text: `${n}번 건너뛰기`, data: `sw:skip:${opts.pickIds[i]}` },
+    ]);
+  });
+
+  if (opts.dropped.length > 0) {
+    // 이름은 LLM 제안에서 찾습니다. 못 찾으면 코드만 씁니다.
+    const nameOf = (sym: string) => opts.brief?.themes.flatMap((t) => t.picks).find((x) => x.symbol === sym)?.name;
+    L.push("", `■ 뺀 제안 ${opts.dropped.length}건`);
+    for (const d of opts.dropped) {
+      const nm = nameOf(d.symbol);
+      L.push(`- ${nm ? `${nm} (${d.symbol})` : d.symbol}: ${d.why}`);
+    }
   }
 
   const holdings = opts.brief?.holdings ?? [];
   if (holdings.length > 0) {
-    L.push("", "보유 의견");
+    L.push("", "■ 보유 의견");
     for (const h of holdings) L.push(`- ${h.symbol} ${h.opinion}: ${h.why}`);
   }
-  if (opts.dropped.length > 0) L.push("", `뺀 제안 ${opts.dropped.length}건 (기록에 남김)`);
+  if (opts.brief?.market) L.push("", "■ 시장", opts.brief.market);
 
   L.push("", `09:00~10:00 지정가 매수 · 손절 자동 · ${SWING_RULES.holdDays}거래일째 15:10 정리`);
   L.push("LLM 이 기사로 만든 참고 자료입니다. 결정은 본인이 합니다.");

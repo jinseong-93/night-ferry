@@ -27,11 +27,28 @@ export function candidateMessage(opts: {
     timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false,
   }).format(t);
 
-  const lines = [`📋 오늘의 종가매매 후보 (${hhmm})`];
+  const lines = [`📋 종가매매 (${hhmm})`];
 
   // 자금 상황을 먼저 보여 줍니다. 수량이 왜 그렇게 나왔는지 알 수 있어야 합니다.
   if (opts.cash !== undefined) {
     lines.push(`   가용 ${won(opts.cash)} · 자리당 ${won(opts.allocPerSlot)}`);
+  }
+
+  // 맨 위에 결론과 이유를 둡니다. 살 수 없다는 말이 맨 끝에 있어 한눈에 안 보였습니다(2026-10-19).
+  const buyable = opts.candidates.filter((c) => qtyFor(opts.allocPerSlot, c.close) > 0);
+  lines.push("", "■ 오늘 결론");
+  if (buyable.length > 0) {
+    lines.push(`✅ 매수 가능 ${buyable.length}종목 — 승인하면 15:40~16:00 시간외 종가로 삽니다`);
+    const left = opts.candidates.length - buyable.length;
+    if (left > 0) lines.push(`   ${left}종목은 자리당 예산으로 1주도 못 사서 뺍니다`);
+  } else {
+    lines.push("🔕 매수 안 함");
+    // 현금이 1주 값보다 많으면 돈이 아니라 자리 2개 규칙(D3) 때문입니다.
+    const slotOnly = opts.cash !== undefined && opts.candidates.some((c) => opts.cash! >= c.close);
+    lines.push(slotOnly
+      ? `   이유: 후보 1주 값이 자리당 예산 ${won(opts.allocPerSlot)}보다 비쌉니다(자리 2개 규칙)`
+      : `   이유: 자금 부족 — ${opts.cash !== undefined ? `가용 ${won(opts.cash)}으로 ` : ""}후보를 1주도 살 수 없습니다`);
+    lines.push("   후보는 참고로만 보냅니다");
   }
 
   if (opts.events?.length) {
@@ -39,13 +56,13 @@ export function candidateMessage(opts: {
     for (const e of opts.events) lines.push(`   ${e}`);
   }
 
-  lines.push("");
+  lines.push("", "■ 후보 종목");
   opts.candidates.forEach((c, i) => {
     const qty = qtyFor(opts.allocPerSlot, c.close);
     lines.push(`${i + 1}. ${c.name} (${c.symbol})`);
-    lines.push(`   ${c.reason}`);
+    lines.push(`   선정: ${c.reason}`);
     // 사유는 LLM 이 정리한 것입니다. 판단 재료일 뿐이고 승인은 본인이 합니다.
-    if (c.why) lines.push(`   💡 ${c.why}`);
+    if (c.why) lines.push(`   💡 이유: ${c.why}`);
     if (c.warn) lines.push(`   ⚠️ ${c.warn}`);
     // 1주도 못 사면 금액을 보여 줘도 의미가 없습니다. 이유를 적습니다.
     // 현금이 1주 값보다 많으면 돈이 아니라 자리 2개 규칙(D3) 때문입니다. "자금 부족"이라고 쓰면
@@ -61,12 +78,7 @@ export function candidateMessage(opts: {
     lines.push("");
   });
 
-  const buyable = opts.candidates.filter((c) => qtyFor(opts.allocPerSlot, c.close) > 0);
-  if (buyable.length === 0) {
-    lines.push("자리당 예산으로 살 수 있는 종목이 없습니다.");
-  } else {
-    lines.push("내일 09:00 시초가에 전량 매도합니다.");
-  }
+  if (buyable.length > 0) lines.push("내일 09:00 시초가에 전량 매도합니다.");
 
   // 버튼. 살 수 없는 종목은 개별 버튼에서 뺍니다 — 눌러도 아무 일이 없습니다.
   const rows: Button[][] = [];
@@ -85,7 +97,7 @@ export function candidateMessage(opts: {
       : [{ text: "🛑 확인", data: "ap:none" }],
   );
 
-  return { text: lines.join("\n"), buttons: rows };
+  return { text: lines.join("\n").trimEnd(), buttons: rows };
 }
 
 /** 후보가 없는 날. */
@@ -93,10 +105,11 @@ export function noCandidateMessage(
   reason?: string,
   nearMisses: readonly { symbol: string; name: string; reason: string }[] = [],
 ): string {
-  const lines = ["📭 오늘은 조건을 만족하는 종목이 없습니다.", reason ? `   ${reason}` : ""].filter(Boolean);
+  const lines = ["📋 종가매매", "", "■ 오늘 결론", "📭 매수 안 함", "   이유: 조건을 모두 만족하는 종목이 없습니다"];
+  if (reason) lines.push(`   (${reason})`);
   if (nearMisses.length > 0) {
     // 매수 신호가 아닙니다. 규칙이 실제로 손실을 막는지 주간 리포트가 다음 날 결과로 채점합니다.
-    lines.push("", "아깝게 빠진 종목 (조건 하나만 미달 · 매수 안 함)");
+    lines.push("", "■ 아깝게 빠진 종목 (조건 하나만 미달 · 매수 안 함)");
     for (const n of nearMisses) lines.push(`- ${n.name} (${n.symbol}) — ${n.reason}`);
   }
   return lines.join("\n");
@@ -104,7 +117,7 @@ export function noCandidateMessage(
 
 /** 중요 이벤트로 쉬는 날. */
 export function pausedMessage(reason: string): string {
-  return `🛑 오늘은 매매하지 않습니다.\n\n${reason}\n\n후보와 브리핑은 평소대로 기록합니다.`;
+  return `📋 종가매매\n\n■ 오늘 결론\n🛑 매수 안 함\n   이유: ${reason}\n\n후보와 브리핑은 평소대로 기록합니다.`;
 }
 
 /** 주문 결과. */

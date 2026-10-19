@@ -64,7 +64,7 @@ describe("candidateMessage", () => {
       }],
       allocPerSlot: 500_000,
     });
-    expect(text).toContain("💡 수주·계약 · 확신 높음");
+    expect(text).toContain("💡 이유: 수주·계약 · 확신 높음");
     expect(text).toContain("⚠️ 유상증자 결정");
   });
 
@@ -98,7 +98,10 @@ describe("candidateMessage", () => {
     });
     expect(text).toContain("자금 부족으로 1주도 살 수 없습니다");
     expect(text).not.toContain("× 0주");
-    expect(text).toContain("자리당 예산으로 살 수 있는 종목이 없습니다");
+    expect(text).toContain("🔕 매수 안 함");
+    expect(text).toContain("이유: 자금 부족");
+    expect(text).not.toContain("시초가에 전량 매도");
+    expect(text.indexOf("■ 오늘 결론")).toBeLessThan(text.indexOf("■ 후보 종목"));
     // 승인 버튼을 주면 안 됩니다. 눌러도 아무 일이 없습니다.
     expect(buttons.flat().map((b) => b.data)).toEqual(["ap:none"]);
   });
@@ -114,6 +117,7 @@ describe("candidateMessage", () => {
     expect(text).not.toContain("자금 부족");
     expect(text).toContain("1주 482,000원이 자리당 예산 250,000원보다 비쌉니다");
     expect(text).toContain("한 종목에 자금의 절반 넘게 넣지 않습니다");
+    expect(text).toContain("이유: 후보 1주 값이 자리당 예산 250,000원보다 비쌉니다");
   });
 
   it("살 수 있는 종목만 개별 버튼에 넣는다", () => {
@@ -168,7 +172,7 @@ describe("orderResultMessage", () => {
 
 describe("기타 메시지", () => {
   it("후보 없음", () => {
-    expect(noCandidateMessage()).toContain("조건을 만족하는 종목이 없습니다");
+    expect(noCandidateMessage()).toContain("이유: 조건을 모두 만족하는 종목이 없습니다");
     const t = noCandidateMessage("328종목 중 1차 20건, 최종 0건", [{ symbol: "000001", name: "가상전자", reason: "과거 표본 1회 < 3회" }]);
     expect(t).toContain("아깝게 빠진 종목");
     expect(t).toContain("- 가상전자 (000001) — 과거 표본 1회 < 3회");
@@ -176,7 +180,7 @@ describe("기타 메시지", () => {
   });
 
   it("이벤트로 쉼", () => {
-    expect(pausedMessage("미국 CPI 발표")).toContain("CPI");
+    expect(pausedMessage("미국 CPI 발표")).toContain("🛑 매수 안 함\n   이유: 미국 CPI 발표");
   });
 
   it("잔고 — 보유 없음", () => {

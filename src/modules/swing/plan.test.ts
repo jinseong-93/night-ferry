@@ -9,7 +9,7 @@ const fact = (symbol: string, prevClose = 10_000, extra: Partial<Facts> = {}): [
 const pick = (symbol: string, o: Partial<{ buyHigh: number; target: number; stop: number }> = {}) => ({
   symbol, name: "", reason: "이유", buyHigh: 10_100, target: 11_000, stop: 9_600, ...o,
 });
-const brief = (themes: Brief["themes"]): Brief => ({ market: "", themes, holdings: [] });
+const brief = (themes: Brief["themes"]): Brief => ({ market: "", themes, noPickReason: "", holdings: [] });
 const news = [{ title: "기사1", link: "l1" }, { title: "기사2", link: "l2" }];
 const base = { news, open: [], boughtToday: 0, banned: new Set<string>(), cash: 500_000 };
 
