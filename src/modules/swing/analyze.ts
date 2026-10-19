@@ -27,6 +27,7 @@ export const BriefSchema = z.object({
       stop: z.number().describe("손절가(원). 차트상 지지선 아래 등 근거가 있는 값"),
     })).max(3),
   })).max(3).describe("지금 움직일 만한 테마. 확신이 없으면 빈 배열이 맞습니다"),
+  noPickReason: z.string().describe("themes 가 빈 배열이면 왜 오늘 고르지 않았는지 한국어 한 문장. 골랐으면 빈 문자열"),
   holdings: z.array(z.object({
     symbol: z.string(),
     opinion: z.enum(["유지", "정리"]),
