@@ -11,7 +11,7 @@
 import { db } from "@/lib/db";
 import { approve, loadApproval, reject, type Approval } from "@/modules/notifier/approval";
 import { decidedMessage } from "@/modules/notifier/messages";
-import { answerCallback, editMessage, ownerChatId, sendMessage } from "@/modules/notifier/telegram";
+import { answerCallback, clearButtons, ownerChatId, sendMessage } from "@/modules/notifier/telegram";
 
 export type Update = {
   message?: { chat?: { id?: number }; text?: string };
@@ -130,9 +130,11 @@ async function handleCallback(
 
   await answerCallback(cb.id, kind === "rejected" ? "오늘 쉽니다" : "승인했습니다");
   if (cb.message?.message_id) {
-    // 버튼을 지워 두 번 누르는 것을 막습니다.
-    await editMessage(cb.message.message_id, decidedMessage(kind, chosen));
+    // 원래 메시지(후보·이유)는 남기고 버튼만 지웁니다. 두 번 눌러도 approve 가 한 번만 반영하므로
+    // 버튼 지우기가 실패해도 결과 메시지는 보냅니다.
+    await clearButtons(cb.message.message_id).catch((e) => console.error("버튼 지우기 실패", e));
   }
+  await sendMessage(decidedMessage(kind, chosen));
   return { handled: true, action: `${kind}:${chosen.length}` };
 }
 

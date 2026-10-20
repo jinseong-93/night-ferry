@@ -14,7 +14,7 @@ export {
   noCandidateMessage, orderResultMessage, pausedMessage,
 } from "@/modules/notifier/messages";
 export {
-  answerCallback, deleteWebhook, editMessage, getWebhookInfo, ownerChatId,
+  answerCallback, clearButtons, deleteWebhook, getWebhookInfo, ownerChatId,
   sendMessage, setWebhook, TelegramError, type Button, type SendOptions, type WebhookInfo,
 } from "@/modules/notifier/telegram";
 export { handleUpdate, isOwner, verifySecret, type HandleResult, type SwingHandlers, type Update } from "@/modules/notifier/webhook";

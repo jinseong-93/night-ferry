@@ -139,14 +139,14 @@ export function orderResultMessage(
   return lines.join("\n");
 }
 
-/** 승인 후 원래 메시지를 이걸로 바꿉니다. 버튼이 사라집니다. */
+/** 승인 후 따로 보내는 결과 메시지. 원래 후보 메시지는 버튼만 지우고 남깁니다. */
 export function decidedMessage(
   kind: "approved" | "rejected",
   picked: readonly Candidate[],
 ): string {
-  if (kind === "rejected") return "🛑 오늘 쉬기로 했습니다.";
-  if (picked.length === 0) return "✅ 승인했지만 선택된 종목이 없습니다.";
-  const lines = ["✅ 승인했습니다.", ""];
+  if (kind === "rejected") return "🛑 종가매매 — 오늘 쉬기로 했습니다.";
+  if (picked.length === 0) return "✅ 종가매매 승인했지만 선택된 종목이 없습니다.";
+  const lines = ["✅ 종가매매 승인했습니다.", ""];
   for (const c of picked) lines.push(`   ${c.name} (${c.symbol})`);
   lines.push("", "15:40~16:00 시간외 종가로 매수합니다.");
   return lines.join("\n");

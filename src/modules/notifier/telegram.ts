@@ -77,17 +77,15 @@ export async function answerCallback(callbackQueryId: string, text?: string): Pr
   await call("answerCallbackQuery", { callback_query_id: callbackQueryId, text });
 }
 
-/** 이미 보낸 메시지를 고칩니다. 승인 후 버튼을 지울 때 씁니다. */
-export async function editMessage(
-  messageId: number,
-  text: string,
-  opts: { chatId?: string } = {},
-): Promise<void> {
-  await call("editMessageText", {
+/**
+ * 이미 보낸 메시지의 버튼만 지웁니다. 본문(후보·이유)은 그대로 남깁니다.
+ * 승인 뒤 두 번 누르는 것을 막을 때 씁니다. 예전에는 본문까지 바꿔서 후보 내용이 사라졌습니다(2026-10-20).
+ */
+export async function clearButtons(messageId: number, opts: { chatId?: string } = {}): Promise<void> {
+  await call("editMessageReplyMarkup", {
     chat_id: opts.chatId ?? ownerChatId(),
     message_id: messageId,
-    text,
-    disable_web_page_preview: true,
+    reply_markup: { inline_keyboard: [] },
   });
 }
 
