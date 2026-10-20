@@ -6,7 +6,14 @@ vi.mock("@/modules/notifier/telegram", () => ({
   ownerChatId: () => process.env["TELEGRAM_CHAT_ID"],
   answerCallback: vi.fn(async () => {}),
   sendMessage: vi.fn(async (t: string) => { sent.push(t); return 1; }),
-  editMessage: vi.fn(async () => {}),
+  clearButtons: vi.fn(async () => {}),
+}));
+vi.mock("@/modules/notifier/approval", () => ({
+  approve: vi.fn(async () => ({
+    candidates: [{ symbol: "005930", name: "삼성전자", close: 70_000, market: "KOSPI", reason: "" }], approved: ["005930"],
+  })),
+  reject: vi.fn(async () => null),
+  loadApproval: vi.fn(async () => null),
 }));
 vi.mock("@/lib/db", () => ({ db: () => { throw new Error("DB 를 부르면 안 됩니다"); } }));
 
@@ -52,5 +59,26 @@ describe("테마 스윙 웹훅", () => {
     expect((await handleUpdate(msg("/swing"), { today: "d", swing: h })).handled).toBe(true);
     expect(sent).toEqual(["상태"]);
     expect((await handleUpdate(msg("/swing_x"), { today: "d", swing: h })).handled).toBe(false);
+  });
+});
+
+describe("종가매매 승인 버튼", () => {
+  it("원래 메시지는 두고 버튼만 지운 뒤 결과를 새 메시지로 보낸다", async () => {
+    const { handleUpdate } = await import("@/modules/notifier/webhook");
+    const tg = await import("@/modules/notifier/telegram");
+    const r = await handleUpdate(cb(7736382929, "ap:all"), { today: "2026-10-20" });
+    expect(r).toEqual({ handled: true, action: "approved:1" });
+    expect(tg.clearButtons).toHaveBeenCalledWith(9);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("✅ 종가매매 승인했습니다.");
+    expect(sent[0]).toContain("삼성전자 (005930)");
+  });
+
+  it("버튼 지우기가 실패해도 결과 메시지는 보낸다", async () => {
+    const { handleUpdate } = await import("@/modules/notifier/webhook");
+    const tg = await import("@/modules/notifier/telegram");
+    vi.mocked(tg.clearButtons).mockRejectedValueOnce(new Error("message is not modified"));
+    await handleUpdate(cb(7736382929, "ap:all"), { today: "2026-10-20" });
+    expect(sent).toHaveLength(1);
   });
 });
