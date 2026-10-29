@@ -29,6 +29,7 @@ export async function loadD1Trades(): Promise<D1Trade[]> {
     left join stocks s on s.code = b.symbol
     left join next_day_outcome o on o.krx_day = b.krx_day and o.symbol = b.symbol
     where b.side = 'buy' and b.status = 'sent' and b.dry_run = false
+      and coalesce(b.filled_qty, -1) <> 0  -- 매도 때 보유가 없던 매수(미체결)는 거래가 아닙니다
       and (b.filled_price is not null or o.close_price is not null)
     order by b.krx_day
   `;

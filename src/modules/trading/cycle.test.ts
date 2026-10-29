@@ -20,6 +20,7 @@ vi.mock("@/modules/trading/orders", async () => {
     markDryRun: vi.fn(async () => {}),
     countOrdersToday: vi.fn(async () => 0),
     boughtOn: vi.fn(async () => []),
+    markUnfilled: vi.fn(async () => {}),
   };
 });
 vi.mock("@/lib/db", () => ({
@@ -191,5 +192,14 @@ describe("runExitCycle — 매수일 찾기", () => {
     const { runExitCycle } = await import("@/modules/trading");
     await runExitCycle({ broker: new MockBroker(), calendar: weekCal, now: new Date("2026-10-11T23:40:00Z") }); // 10-12 08:40 KST
     expect(boughtOn).toHaveBeenCalledWith("2026-10-09");
+  });
+
+  it("보유가 없으면 팔지 않고 그 매수를 미체결로 표시한다", async () => {
+    const { boughtOn, markUnfilled } = await import("@/modules/trading/orders");
+    vi.mocked(boughtOn).mockResolvedValueOnce([{ symbol: "347700", qty: 1, market: "KOSDAQ" }]);
+    const { runExitCycle } = await import("@/modules/trading");
+    const r = await runExitCycle({ broker: new MockBroker(), calendar: holidayCal, now: new Date("2026-10-05T23:40:00Z") });
+    expect(markUnfilled).toHaveBeenCalledWith("2026-10-02", "347700");
+    expect(JSON.stringify(r)).toContain("보유 수량 없음");
   });
 });
