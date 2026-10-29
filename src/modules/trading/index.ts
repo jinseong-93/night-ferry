@@ -16,7 +16,7 @@ import type { Calendar } from "@/modules/calendar/tradingDay";
 import { prevTradingDay } from "@/modules/calendar/tradingDay";
 import * as gates from "@/modules/trading/gates";
 import {
-  boughtOn, countOrdersToday, markDryRun, markFailed, markSent, reserveOrder,
+  boughtOn, countOrdersToday, markDryRun, markFailed, markSent, markUnfilled, reserveOrder,
   type PlannedOrder,
 } from "@/modules/trading/orders";
 
@@ -252,6 +252,7 @@ export async function runExitCycle(opts: {
     const h = held.get(b.symbol);
     const qty = h?.qty ?? 0;
     if (qty < 1) {
+      await markUnfilled(buyDay, b.symbol);
       outcomes.push({
         symbol: b.symbol, qty: 0, status: "skipped",
         detail: "보유 수량 없음 (매수 미체결로 보임)",

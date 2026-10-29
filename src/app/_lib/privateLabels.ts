@@ -24,7 +24,8 @@ export function swingLabel(p: SwingPickView): Label {
 }
 
 /** D1 추천이 매수까지 갔는지. 왜 안 샀는지가 중요합니다. */
-export function d1Label(r: Pick<TradeResult, "buyStatus" | "approved">): Label {
+export function d1Label(r: Pick<TradeResult, "buyStatus" | "approved" | "buyQty">): Label {
+  if (r.buyStatus === "sent" && r.buyQty === 0) return { text: "미체결", cls: "flat" };
   if (r.buyStatus === "sent") return { text: "매수", cls: "up" };
   if (r.buyStatus === "failed") return { text: "주문 실패", cls: "down" };
   if (r.buyStatus === "dry_run") return { text: "모의", cls: "flat" };

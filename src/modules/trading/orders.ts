@@ -87,6 +87,18 @@ export async function boughtOn(krxDay: string): Promise<{ symbol: string; qty: n
 }
 
 /**
+ * 매도할 때 보유 수량이 0 이던 매수를 "체결 0주"로 표시합니다(filled_qty = 0).
+ * 주간 리포트·비공개 화면이 이 매수를 거래로 세지 않게 합니다. 2026-10-21 매수가 체결되지 않았는데
+ * 체결가가 비어 종가로 채워져 −1.05% 거래로 잡혔습니다. 나중에 체결이 확인되면 reconcileFills 가 덮어씁니다.
+ */
+export async function markUnfilled(krxDay: string, symbol: string): Promise<void> {
+  await db()`
+    update orders set filled_qty = 0
+    where krx_day = ${krxDay} and symbol = ${symbol} and side = 'buy' and status = 'sent' and filled_price is null
+  `;
+}
+
+/**
  * 체결 내역을 주문 기록에 반영합니다.
  *
  * 주문을 보낸 시점에는 체결가를 모릅니다. 시간외 종가는 종가로, 시초가 매도는
