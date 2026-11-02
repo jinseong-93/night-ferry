@@ -1,6 +1,6 @@
 // 공개 게이트. 아직 안 판 종목을 내보내면 "지난 기록"이 아니라 매매 신호가 됩니다.
 import { describe, expect, it } from "vitest";
-import { isPublished } from "@/app/_lib/publicData";
+import { isPublished, isSwingPublished, pauseNote } from "@/app/_lib/publicData";
 import type { Calendar } from "@/modules/calendar";
 
 // 09-23(수) 09-24(목) 은 개장, 09-25(금)은 휴장(추석), 09-28(월) 개장
@@ -49,5 +49,46 @@ describe("isPublished", () => {
   it("달력이 끊긴 뒤의 날도 공개하지 않습니다", () => {
     // 09-28 다음 거래일이 달력에 없습니다. "판 뒤"인지 알 수 없습니다.
     expect(isPublished("2026-09-28", cal, kst("2026-10-30", 12, 0))).toBe(false);
+  });
+});
+
+describe("isSwingPublished — 테마 스윙은 5거래일째 장이 닫힌 뒤", () => {
+  // 10-01(목) 추천 → 10-02(금) · 10-05(월) · 10-06(화) · 10-07(수) = 5거래일째 10-07
+  const wk: Calendar = new Map([
+    ["2026-10-01", true], ["2026-10-02", true], ["2026-10-03", false], ["2026-10-04", false],
+    ["2026-10-05", true], ["2026-10-06", true], ["2026-10-07", true], ["2026-10-08", true],
+  ]);
+
+  it("보유 기간 중에는 공개하지 않습니다", () => {
+    expect(isSwingPublished("2026-10-01", wk, kst("2026-10-06", 16, 0))).toBe(false);
+  });
+
+  it("5거래일째 15:40 전에는 공개하지 않습니다", () => {
+    expect(isSwingPublished("2026-10-01", wk, kst("2026-10-07", 15, 39))).toBe(false);
+  });
+
+  it("5거래일째 15:40 부터 공개합니다", () => {
+    expect(isSwingPublished("2026-10-01", wk, kst("2026-10-07", 15, 40))).toBe(true);
+    expect(isSwingPublished("2026-10-01", wk, kst("2026-10-08", 9, 0))).toBe(true);
+  });
+
+  it("달력을 모르면 공개하지 않습니다", () => {
+    expect(isSwingPublished("2026-10-01", new Map(), kst("2026-12-01", 12, 0))).toBe(false);
+  });
+});
+
+describe("pauseNote — 쉬는 이유를 공개 문구로", () => {
+  it("중요 일정은 이름을 보여 줍니다", () => {
+    expect(pauseNote("중요도 상 이벤트: FOMC 금리결정")).toBe("밤사이 중요 일정이 있어 쉼 — FOMC 금리결정");
+  });
+
+  it("에러 본문(주소·키)은 내보내지 않습니다", () => {
+    const t = pauseNote("공시 수집 실패: https://opendart.fss.or.kr/api?crtfc_key=SECRET");
+    expect(t).not.toContain("SECRET");
+    expect(t).not.toContain("http");
+  });
+
+  it("모르는 문구는 그냥 쉼", () => {
+    expect(pauseNote("알 수 없는 이유 abc")).toBe("쉼");
   });
 });
