@@ -272,17 +272,7 @@ footer {
   border-color: currentColor;
 }
 
-/* ── 공개 메인: 큰 차트 + 추천 목록 (2026-11-02) ── */
-.wrap.wide {
-  max-width: 960px;
-}
-.hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
-  flex-wrap: wrap;
-}
+/* ── 공개 소개 화면 (2026-11-02) ── */
 /* 페이지당 강조 하나. 메인과 소개에서는 이 버튼입니다. */
 .cta {
   display: inline-block;
@@ -298,97 +288,6 @@ footer {
 .cta:hover {
   background: var(--surface);
 }
-.seg {
-  display: flex;
-  gap: 4px;
-  margin-top: 20px;
-  border-bottom: 1px solid var(--border);
-}
-.seg a {
-  padding: 8px 12px;
-  font-size: 14px;
-  text-decoration: none;
-  color: var(--text-muted);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-.seg a.on {
-  color: var(--text);
-  border-bottom-color: var(--text);
-  font-weight: 600;
-}
-/* 날짜별 기록. 날짜 한 줄 아래 종목 표. 종목을 누르면 그 아래 이유·차트가 펼쳐집니다. */
-.days {
-  margin-top: 16px;
-}
-.day {
-  border-top: 1px solid var(--border);
-  padding: 12px 0;
-}
-.day:last-child {
-  border-bottom: 1px solid var(--border);
-}
-.dayhead {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-}
-.dayhead .date {
-  font-weight: 600;
-}
-.day .none {
-  margin: 6px 0 0;
-  color: var(--text-muted);
-}
-.picks {
-  margin-top: 8px;
-}
-.phead,
-.pline {
-  display: grid;
-  grid-template-columns: 1fr 96px 120px;
-  gap: 10px;
-  align-items: baseline;
-}
-.phead.sw,
-.pline.sw {
-  grid-template-columns: 1fr 104px 140px 140px;
-}
-.phead > :not(:first-child),
-.pline > :not(:first-child) {
-  text-align: right;
-}
-.phead {
-  padding: 0 8px 4px;
-}
-.prow {
-  border-radius: 8px;
-}
-.prow.on {
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-.pline {
-  padding: 8px;
-  text-decoration: none;
-  border-radius: 8px;
-}
-.pline:hover {
-  background: var(--surface);
-}
-.prow .brief {
-  margin: -4px 8px 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.prow .detail {
-  padding: 0 8px 10px;
-}
-.prow .detail .chart {
-  margin-top: 10px;
-}
 .flow li {
   grid-template-columns: 96px 1fr;
 }
@@ -403,18 +302,6 @@ footer {
   .daylist a {
     flex-direction: column;
     gap: 4px;
-  }
-  .phead,
-  .pline {
-    grid-template-columns: 1fr auto auto;
-  }
-  .phead.sw,
-  .pline.sw {
-    grid-template-columns: 1fr auto auto auto;
-    font-size: 13px;
-  }
-  .pline.sw .small {
-    display: none;
   }
 }
 
@@ -806,4 +693,85 @@ footer {
 .term .usage th {
   color: var(--text-muted);
   font-weight: 500;
+}
+
+/* ── 공개 메인: 비공개 터미널과 같은 3칸 (2026-11-03) ── */
+.term .search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.term .search input {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  padding: 6px 8px;
+  font: inherit;
+}
+.term .search input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.term .sec .funnel {
+  font-size: 11px;
+}
+.term .item.dim .n {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.term .item.dim .s {
+  white-space: normal;
+}
+.term .more {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.term .cta-dark {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.term .nopick {
+  padding: 48px 24px;
+  text-align: center;
+}
+.term .nopick .big {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.term .nopick p {
+  margin: 6px 0;
+}
+/* 데스크톱에서는 목록만 따로 스크롤합니다. 차트·정보가 같이 밀려 올라가지 않게. */
+@media (min-width: 901px) {
+  .term .pane.scroll {
+    height: calc(100vh - 44px);
+    overflow-y: auto;
+    position: sticky;
+    top: 0;
+  }
+}
+/* 휴대폰에서는 차트를 맨 위에, 목록은 그 아래 짧게 스크롤, 정보는 맨 아래에 둡니다. */
+@media (max-width: 900px) {
+  .term .panes > main.pane {
+    order: -1;
+  }
+  .term .pane.scroll {
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+  .term .topbar .tagline {
+    display: none;
+  }
 }

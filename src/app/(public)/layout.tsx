@@ -1,4 +1,4 @@
-// 공개 화면(/, /about, /day, /rules) 공통 틀. 상단 메뉴를 둡니다. 비공개 화면은 자기 상단 줄을 씁니다.
+// 공개 보조 화면(/about, /day, /rules) 공통 틀. 상단 메뉴를 둡니다. 메인(/)과 비공개 화면은 터미널 상단 줄을 씁니다.
 import Link from "next/link";
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
