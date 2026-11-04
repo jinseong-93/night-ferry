@@ -775,3 +775,35 @@ footer {
     display: none;
   }
 }
+
+/* 추천 없는 날: 걸린 조건 막대 (2026-11-04) */
+.term .why.one {
+  grid-template-columns: 1fr;
+}
+.term .bar {
+  display: grid;
+  grid-template-columns: 96px 1fr 36px;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 0;
+  font-variant-numeric: tabular-nums;
+}
+.term .bar .track {
+  height: 8px;
+  background: var(--surface);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.term .bar .track i {
+  display: block;
+  height: 100%;
+  background: var(--text-muted);
+  opacity: 0.6;
+}
+.term .bar .c {
+  text-align: right;
+  color: var(--text-muted);
+}
+.term .nopick {
+  padding: 32px 24px 24px;
+}

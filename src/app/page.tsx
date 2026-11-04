@@ -5,10 +5,10 @@
 import Link from "next/link";
 import { MarketClock } from "@/app/_components/MarketClock";
 import {
-  D1Center, D1List, D1Right, NoPickCenter, RANGE_DAYS, SwingCenter, SwingList, SwingRight, dayKey, type Range,
+  D1Center, D1List, D1NoPickCenter, D1Right, NoPickRight, RANGE_DAYS, SwingCenter, SwingList, SwingNoPickCenter, SwingRight, dayKey, type Range,
 } from "@/app/_components/PublicTerminal";
 import { loadPublicCandles } from "@/app/_lib/candles";
-import { d1Days, swingDays, type D1Day, type SwingDay } from "@/app/_lib/publicData";
+import { d1Days, filteredDetail, swingDays, type D1Day, type SwingDay } from "@/app/_lib/publicData";
 import { kstDate } from "@/lib/market";
 import { isTradingDay, loadCalendar } from "@/modules/calendar";
 import { addDays } from "@/modules/calendar/date";
@@ -79,12 +79,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
       right = <D1Right d={pick.d} p={pick.p} />;
     } else if (empty) {
       sel = dayKey("d1", empty.krxDay);
-      center = (
-        <NoPickCenter day={empty.krxDay} title={empty.status === "paused" ? "쉰 날" : "추천 없음"} note={empty.note}>
-          {empty.screened > 0 && <p className="muted">본 종목 {empty.screened.toLocaleString()} → 조건 통과 {empty.passed} → 추천 0</p>}
-          {empty.screened > 0 && <Link href={`/day/${empty.krxDay}`} className="more">무엇이 걸러졌는지 보기 →</Link>}
-        </NoPickCenter>
-      );
+      center = <D1NoPickCenter d={empty} f={empty.screened > 0 || empty.status === "paused" ? await filteredDetail(empty.krxDay) : null} />;
+      right = <NoPickRight kind="d1" d={empty} />;
     }
   } else {
     const pick = sw.flatMap((d) => d.picks.map((p) => ({ d, p }))).find((x) => x.p.key === sp.sel)
@@ -98,7 +94,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
       right = <SwingRight d={pick.d} p={pick.p} />;
     } else if (empty) {
       sel = dayKey("sw", empty.krxDay);
-      center = <NoPickCenter day={empty.krxDay} title={empty.status === "pending" ? "공개 예정" : "추천 없음"} note={empty.note} />;
+      center = <SwingNoPickCenter d={empty} />;
+      right = <NoPickRight kind="swing" d={empty} />;
     }
   }
   if (!right) {
