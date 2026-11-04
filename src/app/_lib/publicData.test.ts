@@ -1,6 +1,6 @@
 // 공개 게이트. 아직 안 판 종목을 내보내면 "지난 기록"이 아니라 매매 신호가 됩니다.
 import { describe, expect, it } from "vitest";
-import { isPublished, isSwingPublished, pauseNote } from "@/app/_lib/publicData";
+import { dropReason, firstRule, isPublished, isSwingPublished, pauseNote } from "@/app/_lib/publicData";
 import type { Calendar } from "@/modules/calendar";
 
 // 09-23(수) 09-24(목) 은 개장, 09-25(금)은 휴장(추석), 09-28(월) 개장
@@ -90,5 +90,24 @@ describe("pauseNote — 쉬는 이유를 공개 문구로", () => {
 
   it("모르는 문구는 그냥 쉼", () => {
     expect(pauseNote("알 수 없는 이유 abc")).toBe("쉼");
+  });
+});
+
+describe("dropReason — 뺀 제안 사유에서 잔고 이야기를 뺍니다", () => {
+  it("현금·자리 금액 사유는 규칙으로 바꿉니다", () => {
+    expect(dropReason("1주 412,000원을 살 현금·자리 금액이 없음")).toBe("1주 가격이 한 종목 예산보다 비쌈");
+  });
+  it("다른 사유는 그대로", () => {
+    expect(dropReason("마스터에 없는 종목코드")).toBe("마스터에 없는 종목코드");
+  });
+});
+
+describe("firstRule — 처음 걸린 조건 이름", () => {
+  it("규칙 이름이 있으면 그걸 씁니다", () => {
+    expect(firstRule("당일 변동폭 15.6% ≥ 10.0%", ["변동폭"])).toBe("변동폭");
+  });
+  it("없으면 사유 문장에서 숫자 앞까지 (음수 부호 포함)", () => {
+    expect(firstRule("과거 평균 -0.7% ≤ 0.5%", null)).toBe("과거 평균");
+    expect(firstRule("거래대금 82억 < 100억 / 상승률 1% < 2%", undefined)).toBe("거래대금");
   });
 });

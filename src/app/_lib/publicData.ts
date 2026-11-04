@@ -177,6 +177,16 @@ export function pauseNote(message: string): string {
   return "쉼";
 }
 
+/**
+ * 종목이 처음 걸린 조건 이름. 규칙 이름(metrics.failed, 2026-10-16 부터 저장)이 있으면 그걸 씁니다.
+ * 없으면 사람이 읽는 사유 문장에서 숫자 앞까지를 잘라 씁니다("거래대금 82억 < 100억" → "거래대금").
+ */
+export function firstRule(excludedBy: string, failed: unknown): string {
+  if (Array.isArray(failed) && typeof failed[0] === "string" && failed[0]) return failed[0];
+  const first = excludedBy.split(" / ")[0] ?? "";
+  return first.split(/[-+]?[0-9]/)[0]?.trim() || first;
+}
+
 export type D1DayPick = {
   key: string; symbol: string; name: string;
   /** 선정일 종가와 다음 날 시가. 아직 모르면 null */
@@ -228,8 +238,8 @@ export async function d1Days(calendarDays = 45): Promise<D1Day[]> {
       left join next_day_outcome o on o.krx_day = s.krx_day and o.symbol = s.symbol
       where s.krx_day >= ${from} order by s.symbol
     `,
-    sql<{ d: string; excluded_by: string }[]>`
-      select to_char(krx_day,'YYYY-MM-DD') as d, excluded_by from candidates
+    sql<{ d: string; excluded_by: string; failed: unknown }[]>`
+      select to_char(krx_day,'YYYY-MM-DD') as d, excluded_by, metrics->'failed' as failed from candidates
       where krx_day >= ${from} and excluded_by is not null
     `,
     sql<{ d: string; message: string }[]>`
@@ -243,8 +253,7 @@ export async function d1Days(calendarDays = 45): Promise<D1Day[]> {
   // 가장 많이 거른 조건. "거래대금 82억 < 100억" 에서 조건 이름만 남깁니다.
   const topExcl = new Map<string, Map<string, number>>();
   for (const e of excluded) {
-    const first = e.excluded_by.split(" / ")[0] ?? "";
-    const label = first.split(/[0-9]/)[0]?.trim() || first;
+    const label = firstRule(e.excluded_by, json<unknown>(e.failed));
     const m = topExcl.get(e.d) ?? new Map<string, number>();
     m.set(label, (m.get(label) ?? 0) + 1);
     topExcl.set(e.d, m);
@@ -286,7 +295,18 @@ export type SwingDay = {
   /** pending: 추천은 있지만 보유 기간 중이라 아직 종목을 밝히지 않음 */
   status: "picks" | "pending" | "none" | "failed";
   note: string | null; picks: SwingDayPick[];
+  /** 추천 없는 날에만. 그날 아침 시황 요약(LLM)과, 제안했지만 코드가 뺀 종목 */
+  market?: string | null;
+  dropped?: { symbol: string; name: string | null; why: string }[];
 };
+
+/**
+ * 뺀 제안의 사유를 공개 문구로. 계좌 현금 이야기는 빼고 규칙만 남깁니다(잔고를 짐작하게 하지 않음).
+ */
+export function dropReason(why: string): string {
+  if (why.includes("현금") || why.includes("자리 금액")) return "1주 가격이 한 종목 예산보다 비쌈";
+  return why;
+}
 
 /**
  * 테마 스윙 날짜별 기록(최신순).
@@ -330,10 +350,69 @@ export async function swingDays(calendarDays = 45): Promise<SwingDay[]> {
       continue;
     }
     if (b.status === "failed" || !brief) { out.push({ krxDay: b.d, endDay: null, status: "failed", note: "분석에 실패해 추천하지 않음", picks: [] }); continue; }
-    const dropped = json<unknown[]>(b.dropped);
+    const rawDropped = json<{ symbol?: string; why?: string }[]>(b.dropped);
+    const proposed = (json<{ themes?: { picks?: { symbol?: string; name?: string }[] }[] }>(b.output)?.themes ?? []).flatMap((t) => t.picks ?? []);
+    const dropped = (Array.isArray(rawDropped) ? rawDropped : []).map((x) => ({
+      symbol: String(x.symbol ?? ""), why: dropReason(String(x.why ?? "")),
+      name: proposed.find((q) => q.symbol === x.symbol)?.name ?? null,
+    }));
     const why = brief.noPickReason?.trim()
-      || (Array.isArray(dropped) && dropped.length > 0 ? `제안 ${dropped.length}건이 매수 조건(근거 기사·가격·규모)에서 모두 빠짐` : "근거가 충분한 테마가 없음");
-    out.push({ krxDay: b.d, endDay: null, status: "none", note: why, picks: [] });
+      || (dropped.length > 0 ? `제안 ${dropped.length}건이 매수 조건(근거 기사·가격·규모)에서 모두 빠짐` : "근거가 충분한 테마가 없음");
+    const market = json<{ market?: string }>(b.output)?.market ?? null;
+    out.push({ krxDay: b.d, endDay: null, status: "none", note: why, picks: [], market, dropped });
   }
   return out;
+}
+
+export type FilteredDetail = {
+  /** 종목마다 가장 먼저 걸린 조건 기준. 많이 거른 순 */
+  exclusions: { reason: string; count: number }[];
+  /** 조건 하나만 못 넘은 종목. 거래대금 큰 순 */
+  nearMisses: { symbol: string; name: string | null; reason: string }[];
+  /** 조건은 다 넘었지만 사유 확인에서 빠진 종목 */
+  droppedAtReason: { symbol: string; name: string | null }[];
+  /** 그날 밤 영향 일정 */
+  events: { name: string; importance: number }[];
+};
+
+/**
+ * 추천 없는 날 화면에 바로 보여 줄 "무엇이 왜 걸러졌나". 공개 가능한 날만(아니면 null).
+ * 후보 종목 이름과 탈락 조건은 공개해도 되는 정보입니다 — 사지 않은 종목입니다.
+ */
+export async function filteredDetail(krxDay: string): Promise<FilteredDetail | null> {
+  const cal = await loadCalendar(krxDay, addDays(krxDay, 14));
+  if (!isPublished(krxDay, cal)) return null;
+  const sql = db();
+  const [rows, events] = await Promise.all([
+    sql<{ symbol: string; name: string | null; excluded_by: string | null; trade_value: string | null; failed: unknown; picked: boolean }[]>`
+      select c.symbol, c.name, c.excluded_by, c.metrics->>'tradeValue' as trade_value, c.metrics->'failed' as failed,
+             exists (select 1 from selections s where s.krx_day = c.krx_day and s.symbol = c.symbol) as picked
+      from candidates c where c.krx_day = ${krxDay}
+    `,
+    sql<{ name: string; importance: number }[]>`
+      select name, importance from market_events where affected_krx_day = ${krxDay} order by importance desc, event_at
+    `,
+  ]);
+  const tally = new Map<string, number>();
+  for (const r of rows) {
+    if (!r.excluded_by) continue;
+    const label = firstRule(r.excluded_by, json<unknown>(r.failed));
+    tally.set(label, (tally.get(label) ?? 0) + 1);
+  }
+  // 걸린 조건이 하나뿐인 종목. 규칙 이름이 있으면 그 개수로, 없으면 사유 문장 개수로 셉니다.
+  const oneRule = (r: { excluded_by: string | null; failed: unknown }) => {
+    const f = json<unknown>(r.failed);
+    return Array.isArray(f) && f.length > 0 ? f.length === 1 : !r.excluded_by!.includes(" / ");
+  };
+  const nearMisses = rows
+    .filter((r) => r.excluded_by && oneRule(r))
+    .sort((a, b) => Number(b.trade_value ?? 0) - Number(a.trade_value ?? 0))
+    .slice(0, 8)
+    .map((r) => ({ symbol: r.symbol, name: r.name, reason: r.excluded_by! }));
+  return {
+    exclusions: [...tally].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
+    nearMisses,
+    droppedAtReason: rows.filter((r) => !r.excluded_by && !r.picked).map((r) => ({ symbol: r.symbol, name: r.name })),
+    events: events.map((e) => ({ name: e.name, importance: e.importance })),
+  };
 }

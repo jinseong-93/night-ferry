@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { PriceChart, type Candle, type DayMark, type PriceLine } from "@/app/_components/PriceChart";
 import { krDay, pct, tone, 억 } from "@/app/_lib/format";
-import type { D1Day, D1DayPick, SwingDay, SwingDayPick } from "@/app/_lib/publicData";
+import type { D1Day, D1DayPick, FilteredDetail, SwingDay, SwingDayPick } from "@/app/_lib/publicData";
 
 export type Range = "1m" | "3m" | "6m" | "1y";
 export const RANGE_DAYS: Record<Range, number> = { "1m": 31, "3m": 92, "6m": 183, "1y": 365 };
@@ -179,15 +179,111 @@ export function SwingCenter({ d, p, candles, error, range, rangeHref }: {
   );
 }
 
-/** 추천이 없는 날을 골랐을 때 가운데. */
-export function NoPickCenter({ day, title, note, children }: { day: string; title: string; note: string | null; children?: React.ReactNode }) {
+/** 추천이 없는 날을 골랐을 때 가운데 머리줄과 결론. */
+function NoPickHead({ day, title, note }: { day: string; title: string; note: string | null }) {
   return (
     <>
       <div className="head"><div><div><span className="nm">{krDay(day)}</span></div><div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{title}</div></div></div>
       <div className="nopick">
         <div className="big">{title}</div>
         <p>{note}</p>
-        {children}
+      </div>
+    </>
+  );
+}
+
+/** 종가매매 추천 없는 날. 차트 대신 무엇이 어떤 조건에 걸렸는지를 바로 보여 줍니다. */
+export function D1NoPickCenter({ d, f }: { d: D1Day; f: FilteredDetail | null }) {
+  const max = Math.max(1, ...(f?.exclusions.map((e) => e.count) ?? [1]));
+  return (
+    <>
+      <NoPickHead day={d.krxDay} title={d.status === "paused" ? "쉰 날" : "추천 없음"} note={d.note} />
+      {d.status === "paused" ? (
+        <div className="why one">
+          <div>
+            <h4>왜 쉬나</h4>
+            <div>밤사이 FOMC·CPI 같은 큰 일정이 있거나, 악재 공시·일정 데이터를 확인할 수 없는 날은 사지 않습니다. 확인 못 한 위험을 안고 하룻밤을 넘기지 않기 위해서입니다.</div>
+            {f && f.events.length > 0 && <div className="muted" style={{ marginTop: 8 }}>그날 밤 일정 · {f.events.map((e) => e.name).join(", ")}</div>}
+          </div>
+        </div>
+      ) : f && (
+        <div className="why">
+          <div>
+            <h4>어떤 조건에 걸렸나 <span className="muted" style={{ fontWeight: 400 }}>종목마다 처음 걸린 조건</span></h4>
+            {f.exclusions.length === 0 && <div className="muted">기록 없음</div>}
+            {f.exclusions.map((e) => (
+              <div key={e.reason} className="bar">
+                <span>{e.reason}</span>
+                <span className="track"><i style={{ width: `${(e.count / max) * 100}%` }} /></span>
+                <span className="c">{e.count}</span>
+              </div>
+            ))}
+            {f.droppedAtReason.length > 0 && (
+              <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>
+                조건은 넘었지만 사유 확인(악재 공시·이유 불명)에서 빠짐 · {f.droppedAtReason.map((x) => x.name ?? x.symbol).join(", ")}
+              </div>
+            )}
+          </div>
+          <div>
+            <h4>아깝게 빠진 종목 <span className="muted" style={{ fontWeight: 400 }}>조건 하나만 못 넘음</span></h4>
+            {f.nearMisses.length === 0 && <div className="muted">없음 — 두 개 이상 조건에 걸렸습니다.</div>}
+            {f.nearMisses.map((n) => (
+              <div key={n.symbol} className="kv"><span>{n.name ?? n.symbol} <span className="muted">{n.symbol}</span></span><span>{n.reason}</span></div>
+            ))}
+            {f.events.length > 0 && <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>그날 밤 일정 · {f.events.map((e) => e.name).join(", ")}</div>}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** 테마 스윙 추천 없는 날. 추천하지 않은 이유, 뺀 제안, 그날 아침 시황. */
+export function SwingNoPickCenter({ d }: { d: SwingDay }) {
+  const title = d.status === "pending" ? "공개 예정" : d.status === "failed" ? "분석 실패" : "추천 없음";
+  return (
+    <>
+      <NoPickHead day={d.krxDay} title={title} note={d.note} />
+      {d.status === "none" && (
+        <div className="why">
+          <div>
+            <h4>제안했지만 뺀 종목</h4>
+            {(d.dropped ?? []).length === 0 && <div className="muted">없음 — 처음부터 고를 테마가 없었습니다.</div>}
+            {(d.dropped ?? []).map((x, i) => (
+              <div key={`${x.symbol}-${i}`} className="kv"><span>{x.name ?? x.symbol} <span className="muted">{x.symbol}</span></span><span>{x.why}</span></div>
+            ))}
+          </div>
+          <div>
+            <h4>그날 아침 시황</h4>
+            <div>{d.market ?? <span className="muted">기록 없음</span>}</div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** 추천 없는 날 오른쪽. 그날 숫자와 판단 기준. */
+export function NoPickRight({ kind, d }: { kind: "d1" | "swing"; d: D1Day | SwingDay }) {
+  return (
+    <>
+      {kind === "d1" && "screened" in d && d.screened > 0 && (
+        <>
+          <div className="ph">그날 스크리닝</div>
+          <div className="box">
+            <div className="kv"><span>본 종목</span><span>{d.screened.toLocaleString()}</span></div>
+            <div className="kv"><span>조건 통과</span><span>{d.passed}</span></div>
+            <div className="kv"><span>최종 추천</span><span>0</span></div>
+            <Link href={`/day/${d.krxDay}`} className="more">날짜 상세 화면 →</Link>
+          </div>
+        </>
+      )}
+      <div className="ph">판단 기준</div>
+      <div className="box muted" style={{ fontSize: 12, lineHeight: 1.7 }}>
+        {kind === "d1"
+          ? "시가총액·거래대금·상승률·거래량으로 수급을 보고, 양봉·종가 위치·변동폭·과거 이력·악재 공시로 한 번 더 거릅니다. 하나라도 못 넘으면 사지 않습니다."
+          : "LLM 이 기사로 테마와 종목을 제안하면 코드가 근거 기사·가격·규모를 다시 확인합니다. 근거가 약하면 고르지 않는 것이 맞는 답입니다."}
+        <br /><Link href="/about" className="more">자세히 →</Link>
       </div>
     </>
   );
