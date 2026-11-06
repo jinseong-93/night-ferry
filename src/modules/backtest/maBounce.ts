@@ -86,18 +86,13 @@ function movingAvg(xs: readonly number[], n: number): number[] {
  * 익절·시간 청산은 그날 종가, 손절은 다음 날 시가에 팝니다(종가를 보고 판단하므로).
  */
 export function simulateMaBounce(bars: readonly Bar[], p: MaParams = MA_DEFAULTS): MaTrade[] {
-  const n = bars.length;
-  const c = bars.map((b) => b.close);
-  const s = movingAvg(c, p.short);
-  const l = movingAvg(c, p.long);
-  const vAvg = movingAvg(bars.map((b) => b.volume), p.short);
-  const tvAvg = movingAvg(bars.map((b) => b.tradeValue), p.short);
+  const x = prepare(bars, p);
+  const { n, c, s, l, vAvg, tvAvg } = x;
   const above = (i: number) => c[i]! > s[i]! && c[i]! > l[i]!;
   const dipped = (j: number) => (p.dipLine === "short" ? c[j]! < s[j]! : c[j]! < l[j]!);
 
   const trades: MaTrade[] = [];
-  const first = p.long - 1 + Math.max(p.trendLookback, p.dipLookback);
-  for (let i = Math.max(first, 1); i < n - 1; i++) {
+  for (let i = Math.max(x.first, 1); i < n - 1; i++) {
     if (!(l[i]! > l[i - p.trendLookback]!)) continue;
     if (!above(i) || above(i - 1)) continue;
     let dip = false;
@@ -107,39 +102,81 @@ export function simulateMaBounce(bars: readonly Bar[], p: MaParams = MA_DEFAULTS
     if (!(bars[i]!.volume >= p.volMult * vAvg[i - 1]!)) continue;
     if (!(tvAvg[i]! >= p.minAvgTradeValue)) continue;
     if (p.marketOk && !p.marketOk(bars[i]!.tradeDay)) continue;
+    const t = tradeFrom(bars, x, p, i);
+    if (!t) continue;
+    trades.push(t.trade);
+    i = t.exitIndex; // 판 날 다음부터 다시 봅니다
+  }
+  return trades;
+}
 
-    const e = i + 1;
-    const buyPrice = bars[e]!.open;
-    if (!(buyPrice > 0)) continue;
+/**
+ * 기준선 — 같은 종목에서 아무 날이나 count 번 골라 같은 청산 규칙을 씁니다(눌림·회복 신호를 보지 않음).
+ * 거래대금·시장 필터는 신호와 똑같이 적용해, 신호 덕분인지 그냥 그 종목·그 시기를 들고 있어서인지를 가릅니다.
+ * rand 는 0 이상 1 미만을 돌려주는 함수입니다(씨앗을 고정해 다시 돌려도 같게).
+ */
+export function randomMaTrades(bars: readonly Bar[], count: number, p: MaParams, rand: () => number): MaTrade[] {
+  const x = prepare(bars, p);
+  const pool: number[] = [];
+  for (let i = Math.max(x.first, 1); i < x.n - 1; i++) {
+    if (!(x.tvAvg[i]! >= p.minAvgTradeValue)) continue;
+    if (p.marketOk && !p.marketOk(bars[i]!.tradeDay)) continue;
+    pool.push(i);
+  }
+  const out: MaTrade[] = [];
+  for (let k = 0; k < count && pool.length > 0; k++) {
+    const t = tradeFrom(bars, x, p, pool[Math.floor(rand() * pool.length)]!);
+    if (t) out.push(t.trade);
+  }
+  return out;
+}
 
-    let exit: { k: number; price: number; day: string; reason: MaExit } | null = null;
-    for (let k = e; k < n && !exit; k++) {
-      const hold = k - e + 1;
-      const takeHit = p.take.kind === "day"
-        ? k > 0 && c[k]! / c[k - 1]! - 1 >= p.take.pct
-        : c[k]! / s[k]! - 1 >= p.take.pct;
-      if (takeHit) { exit = { k, price: c[k]!, day: bars[k]!.tradeDay, reason: "take" }; break; }
-      const below = c[k]! < s[k]!;
-      const loss = c[k]! <= buyPrice * (1 - p.stopPct);
-      const stopHit = p.stopMode === "and" ? below && loss : p.stopMode === "or" ? below || loss : loss;
-      if (stopHit) {
-        // 다음 날 시가가 없으면(데이터 끝) 그날 종가로 둡니다.
-        const nx = bars[k + 1];
-        exit = nx && nx.open > 0
-          ? { k: k + 1, price: nx.open, day: nx.tradeDay, reason: "stop" }
-          : { k, price: c[k]!, day: bars[k]!.tradeDay, reason: "end" };
-        break;
-      }
-      if (hold >= p.maxHold) { exit = { k, price: c[k]!, day: bars[k]!.tradeDay, reason: "time" }; break; }
+type Prepared = { n: number; c: number[]; s: number[]; l: number[]; vAvg: number[]; tvAvg: number[]; first: number };
+
+function prepare(bars: readonly Bar[], p: MaParams): Prepared {
+  const c = bars.map((b) => b.close);
+  return {
+    n: bars.length, c, s: movingAvg(c, p.short), l: movingAvg(c, p.long),
+    vAvg: movingAvg(bars.map((b) => b.volume), p.short), tvAvg: movingAvg(bars.map((b) => b.tradeValue), p.short),
+    first: p.long - 1 + Math.max(p.trendLookback, p.dipLookback),
+  };
+}
+
+/** i 일 신호 → i+1 일 시가 매수 → 청산. 시가가 없으면 null */
+function tradeFrom(bars: readonly Bar[], x: Prepared, p: MaParams, i: number): { trade: MaTrade; exitIndex: number } | null {
+  const { n, c, s } = x;
+  const e = i + 1;
+  const buyPrice = bars[e]?.open ?? 0;
+  if (!(buyPrice > 0)) return null;
+
+  let exit: { k: number; price: number; day: string; reason: MaExit } | null = null;
+  for (let k = e; k < n && !exit; k++) {
+    const hold = k - e + 1;
+    const takeHit = p.take.kind === "day"
+      ? k > 0 && c[k]! / c[k - 1]! - 1 >= p.take.pct
+      : c[k]! / s[k]! - 1 >= p.take.pct;
+    if (takeHit) { exit = { k, price: c[k]!, day: bars[k]!.tradeDay, reason: "take" }; break; }
+    const below = c[k]! < s[k]!;
+    const loss = c[k]! <= buyPrice * (1 - p.stopPct);
+    const stopHit = p.stopMode === "and" ? below && loss : p.stopMode === "or" ? below || loss : loss;
+    if (stopHit) {
+      // 다음 날 시가가 없으면(데이터 끝) 그날 종가로 둡니다.
+      const nx = bars[k + 1];
+      exit = nx && nx.open > 0
+        ? { k: k + 1, price: nx.open, day: nx.tradeDay, reason: "stop" }
+        : { k, price: c[k]!, day: bars[k]!.tradeDay, reason: "end" };
+      break;
     }
-    if (!exit) exit = { k: n - 1, price: c[n - 1]!, day: bars[n - 1]!.tradeDay, reason: "end" };
+    if (hold >= p.maxHold) { exit = { k, price: c[k]!, day: bars[k]!.tradeDay, reason: "time" }; break; }
+  }
+  if (!exit) exit = { k: n - 1, price: c[n - 1]!, day: bars[n - 1]!.tradeDay, reason: "end" };
 
-    trades.push({
+  return {
+    trade: {
       code: bars[i]!.code, market: bars[i]!.market, signalDay: bars[i]!.tradeDay,
       buyDay: bars[e]!.tradeDay, buyPrice, sellDay: exit.day, sellPrice: exit.price,
       reason: exit.reason, holdDays: exit.k - e + 1,
-    });
-    i = exit.k; // 판 날 다음부터 다시 봅니다
-  }
-  return trades;
+    },
+    exitIndex: exit.k,
+  };
 }

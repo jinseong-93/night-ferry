@@ -163,6 +163,7 @@ if (decision.pause) { /* 텔레그램으로 이유를 알리고 매수하지 않
 - 연구 DB 초기화: `npm run db:init:research` (로컬 PostgreSQL. `RESEARCH_DATABASE_URL` 필요)
 - 연구 DB 동기화: `npm run research:sync` (운영 → 연구. 분석 전에 한 번)
 - 미국 일봉 수집: `npm run us:collect` (연구 DB. S&P500 + SPX, 1시간 안팎)
+- 연구 백테스트: `npm run backtest:ma` · `npm run backtest:rsi` (뒤에 `-- --us` 면 미국)
 
 초기 세팅 순서는 `npm run db:init` → `calendar:sync` → `events:seed` 입니다.
 
