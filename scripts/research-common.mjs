@@ -8,15 +8,17 @@ import { PRICE_SCALE } from "../src/modules/backtest/usPrices.ts";
 import { pct, stats } from "./report-stats.mjs";
 
 export const SPLIT = "2023-01-01";
-/** 미국 수수료 편도. 본인 계좌 실제 값을 모르는 출발값입니다(context-notes 2026-11-06) */
-export const US_COMMISSION = 0.0025;
+/** 미국 수수료 편도 기본값. 본인 계좌 실제 값을 모르는 출발값입니다(context-notes 2026-11-06). --fee=0.0007 처럼 바꿉니다 */
+export let US_COMMISSION = 0.0025;
 export const USD_KRW = 1355;
 /** 미국 20일 평균 거래대금 하한(달러). 2,000만 달러 ≈ 271억원 */
 export const US_MIN_TRADE_VALUE = 20_000_000;
 
-/** 명령줄 — --us 와 날짜 두 개 */
+/** 명령줄 — --us, --fee=편도수수료(미국), 날짜 두 개 */
 export function parseArgs(argv) {
   const us = argv.includes("--us");
+  const fee = argv.find((a) => a.startsWith("--fee="));
+  if (fee) US_COMMISSION = Number(fee.slice(6));
   const [from, to] = argv.filter((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
   return { us, from: from ?? "2000-01-01", to: to ?? "2099-12-31" };
 }
@@ -46,7 +48,7 @@ export async function loadByCode(us, fromDay, toDay) {
   return { days: [...daySet].sort(), byCode };
 }
 
-/** 거래 → 비용 차감 수익률. 국내는 수수료·거래세(약 100만원어치), 미국은 수수료 편도 */
+/** 거래 → 비용 차감 수익률. 국내는 수수료·거래세(약 100만원어치), 미국은 수수료 편도(US_COMMISSION) */
 export function withReturn(us, t) {
   if (us) return { ...t, netReturn: (t.sellPrice * (1 - US_COMMISSION)) / (t.buyPrice * (1 + US_COMMISSION)) - 1 };
   const qty = Math.max(1, Math.floor(1_000_000 / t.buyPrice));
@@ -129,7 +131,9 @@ export async function marketDailyReturns(us, byCode) {
   const sum = new Map(), cnt = new Map();
   for (const bars of byCode.values()) {
     for (let i = 1; i < bars.length; i++) {
-      if (bars[i - 1].close <= 0 || bars[i].tradeValue < 1e9) continue;
+      // 거래대금은 **전날** 값으로 거릅니다. 그날 값으로 거르면 거래가 터진 날(대개 크게 오른 날)만 골라
+      // 평균이 하루 35bp·연 +200% 처럼 부풀었습니다(2026-11-06 첫 실행).
+      if (bars[i - 1].close <= 0 || bars[i - 1].tradeValue < 1e9) continue;
       const d = bars[i].tradeDay;
       sum.set(d, (sum.get(d) ?? 0) + bars[i].close / bars[i - 1].close - 1);
       cnt.set(d, (cnt.get(d) ?? 0) + 1);
