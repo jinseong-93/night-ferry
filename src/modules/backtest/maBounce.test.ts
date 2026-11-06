@@ -1,7 +1,7 @@
 // 이평선 눌림목 매매 시뮬레이션 테스트. 짧은 이평선(3·5일)으로 손으로 셀 수 있게 만듭니다.
 import { describe, expect, it } from "vitest";
 import type { Bar } from "@/modules/backtest/engine";
-import { simulateMaBounce, type MaParams } from "@/modules/backtest/maBounce";
+import { randomMaTrades, simulateMaBounce, type MaParams } from "@/modules/backtest/maBounce";
 
 const P: MaParams = {
   short: 3, long: 5, trendLookback: 2, dipLookback: 3, dipLine: "short", volMult: 1,
@@ -79,5 +79,11 @@ describe("simulateMaBounce", () => {
     const bars = series([...BASE, 19.5, 21.5], { 11: 19 });
     expect(simulateMaBounce(bars, { ...P, marketOk: (d) => d !== "d10" })).toEqual([]);
     expect(simulateMaBounce(bars, { ...P, marketOk: () => true })).toHaveLength(1);
+  });
+
+  it("기준선은 신호와 상관없이 거래대금을 넘는 날 중에서 고른 횟수만큼 만든다", () => {
+    const bars = series([...BASE, 19.5, 21.5], { 11: 19 });
+    expect(randomMaTrades(bars, 2, P, () => 0)).toHaveLength(2);
+    expect(randomMaTrades(bars, 2, { ...P, marketOk: () => false }, () => 0)).toEqual([]);
   });
 });

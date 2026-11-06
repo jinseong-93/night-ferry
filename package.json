@@ -24,6 +24,7 @@
     "backtest:event": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/backtest-event.mjs",
     "backtest:theme": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/backtest-theme.mjs",
     "backtest:ma": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/backtest-ma.mjs",
+    "backtest:rsi": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/backtest-rsi.mjs",
     "backtest:combo": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/backtest-combo.mjs",
     "flows:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/collect-flows.mjs",
     "vi:collect": "node --env-file-if-exists=.env.local --experimental-strip-types --import ./scripts/alias-hook.mjs --import ./scripts/research-env.mjs scripts/collect-vi.mjs",
