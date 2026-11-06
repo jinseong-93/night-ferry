@@ -38,7 +38,7 @@ describe("simulatePortfolio", () => {
   });
 
   it("다음 날 시가에 사서 그날 판 거래도 처리한다", () => {
-    const r = simulatePortfolio(DAYS, [cand("A", "d2", 100, "d2", 120)], flat, free);
+    const r = simulatePortfolio(DAYS, [{ ...cand("A", "d2", 100, "d2", 120), buyAtOpen: true }], flat, free);
     expect(r.trades[0]).toMatchObject({ qty: 5, netPnl: 100 });
     expect(r.equity[1]!.held).toBe(0);
   });
@@ -54,6 +54,30 @@ describe("simulatePortfolio", () => {
     const close = (code: string, day: string) => (code === "A" && day === "d2" ? 80 : undefined);
     const r = simulatePortfolio(DAYS, [cand("A", "d1", 100, "d3", 100)], close, free);
     expect(r.equity[1]!.value).toBe(900); // 500 현금 + 5주 × 80
+  });
+});
+
+describe("simulatePortfolio — 하루 안의 시간 순서", () => {
+  it("그날 종가에 판 돈과 자리로 같은 날 시가에 사지 않는다", () => {
+    // 자리 1개. A 는 d2 종가에 팔리고, B 는 d2 시가 매수 후보 → 시가에는 아직 A 를 들고 있어 못 산다
+    const p: PfParams = { ...free, slots: 1 };
+    const cs = [cand("A", "d1", 100, "d2", 100), { ...cand("B", "d2", 100, "d3", 100), buyAtOpen: true }];
+    const r = simulatePortfolio(DAYS, cs, flat, p);
+    expect(r.trades.map((t) => t.code)).toEqual(["A"]);
+    expect(r.skipped).toBe(1);
+  });
+
+  it("시가 손절로 빈 자리는 같은 날 시가 매수에 쓴다", () => {
+    const p: PfParams = { ...free, slots: 1 };
+    const cs = [{ ...cand("A", "d1", 100, "d2", 90), reason: "stop" as const }, { ...cand("B", "d2", 100, "d3", 100), buyAtOpen: true }];
+    const r = simulatePortfolio(DAYS, cs, flat, p);
+    expect(r.trades.map((t) => t.code)).toEqual(["A", "B"]);
+  });
+
+  it("종가 매수 후보는 그날 종가에 판 자리를 쓴다", () => {
+    const p: PfParams = { ...free, slots: 1 };
+    const cs = [cand("A", "d1", 100, "d2", 100), cand("B", "d2", 100, "d3", 100)];
+    expect(simulatePortfolio(DAYS, cs, flat, p).trades.map((t) => t.code)).toEqual(["A", "B"]);
   });
 });
 

@@ -152,16 +152,16 @@ export function randomRsiTrades(bars: readonly Bar[], count: number, p: RsiParam
  * 포트폴리오 시뮬레이션용 — 신호가 난 날마다 후보 하나(겹쳐도 됨). score 는 그날 RSI 로, 낮을수록 먼저 삽니다.
  * 이미 들고 있는 종목인지는 포트폴리오 쪽에서 거릅니다.
  */
-export function rsiCandidates(bars: readonly Bar[], p: RsiParams = RSI_DEFAULTS): (MaTrade & { score: number })[] {
+export function rsiCandidates(bars: readonly Bar[], p: RsiParams = RSI_DEFAULTS): (MaTrade & { score: number; buyAtOpen: boolean })[] {
   const x = prepare(bars, p);
-  const out: (MaTrade & { score: number })[] = [];
+  const out: (MaTrade & { score: number; buyAtOpen: boolean })[] = [];
   for (let i = x.first; i < x.n - 1; i++) {
     if (!(x.c[i]! > x.trend[i]!)) continue;
     if (!(x.r[i]! < p.entryBelow)) continue;
     if (!(x.tvAvg[i]! >= p.minAvgTradeValue)) continue;
     if (p.marketOk && !p.marketOk(bars[i]!.tradeDay)) continue;
     const t = tradeFrom(bars, x, p, i);
-    if (t) out.push({ ...t.trade, score: x.r[i]! });
+    if (t) out.push({ ...t.trade, score: x.r[i]!, buyAtOpen: p.entry === "nextOpen" });
   }
   return out;
 }
