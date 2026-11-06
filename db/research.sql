@@ -118,3 +118,44 @@ create table if not exists vi_events (
   deviation  numeric,                 -- 기준가 대비 괴리율(%)
   primary key (trade_day, code, at)
 );
+
+-- ── 미국 주식 일봉 (이평선 눌림목 매매의 미국 검증용, 2026-11-06) ──────────
+-- KIS 해외주식 기간별시세(HHDFS76240000, 수정주가)로 채웁니다. npm run us:collect
+-- 날짜는 미국 동부 날짜입니다. 가격은 1/10000 달러 정수(수정주가가 소수 넷째 자리까지라 센트로는 깎임),
+-- 거래대금은 달러입니다.
+create table if not exists us_daily_prices (
+  symbol      text not null,
+  trade_day   date not null,
+  open        bigint not null,
+  high        bigint not null,
+  low         bigint not null,
+  close       bigint not null,
+  volume      bigint not null,
+  trade_value bigint not null,
+  primary key (symbol, trade_day)
+);
+create index if not exists us_daily_prices_day_idx on us_daily_prices (trade_day);
+
+-- 종목별 수집 상태. 어느 거래소·표기로 받았는지도 남깁니다(다시 찾지 않게).
+create table if not exists us_collect_progress (
+  symbol      text primary key,
+  exch        text,
+  kis_symbol  text,
+  from_day    date not null,
+  to_day      date not null,
+  rows        int not null default 0,
+  status      text not null,     -- done / failed / not_found
+  error       text,
+  updated_at  timestamptz not null default now()
+);
+
+-- 지수 일봉(SPX 등). 시장 필터에 씁니다. 가격 단위는 us_daily_prices 와 같습니다.
+create table if not exists us_index_daily (
+  index_code  text not null,
+  trade_day   date not null,
+  open        bigint not null,
+  high        bigint not null,
+  low         bigint not null,
+  close       bigint not null,
+  primary key (index_code, trade_day)
+);

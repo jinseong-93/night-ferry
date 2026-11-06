@@ -68,4 +68,16 @@ describe("simulateMaBounce", () => {
     const t = simulateMaBounce(series([...BASE, 19.5, 19.6], { 11: 19 }), P);
     expect(t[0]).toMatchObject({ reason: "end", sellDay: "d12" });
   });
+
+  it("pct 는 선과 상관없이 −4% 이하 종가면 손절", () => {
+    // 12일 종가 18.2: 3일선 (19+19.5+18.2)/3 = 18.9 아래지만, and 와 달리 선을 보지 않음. 18.2 <= 18.24
+    const t = simulateMaBounce(series([...BASE, 19.5, 18.2, 18], { 11: 19, 13: 17.9 }), { ...P, stopMode: "pct" });
+    expect(t[0]).toMatchObject({ reason: "stop", sellDay: "d13", sellPrice: 17.9 });
+  });
+
+  it("시장 필터가 false 인 날의 신호는 사지 않는다", () => {
+    const bars = series([...BASE, 19.5, 21.5], { 11: 19 });
+    expect(simulateMaBounce(bars, { ...P, marketOk: (d) => d !== "d10" })).toEqual([]);
+    expect(simulateMaBounce(bars, { ...P, marketOk: () => true })).toHaveLength(1);
+  });
 });
