@@ -68,8 +68,17 @@ export function kstToInstant(ymd: string, hour: number, minute: number): Date {
 
 /** 어떤 순간을 한국 시간 벽시계로 봅니다. */
 export function instantToKst(at: Date): { date: string; hour: number; minute: number } {
+  return instantToZone(KST, at);
+}
+
+/** 어떤 순간을 미국 동부 벽시계로 봅니다. 미국 일봉의 날짜는 동부 날짜입니다. */
+export function instantToEt(at: Date): { date: string; hour: number; minute: number } {
+  return instantToZone(ET, at);
+}
+
+function instantToZone(tz: string, at: Date): { date: string; hour: number; minute: number } {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: KST,
+    timeZone: tz,
     hour12: false,
     year: "numeric",
     month: "2-digit",

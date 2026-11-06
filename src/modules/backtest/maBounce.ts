@@ -26,11 +26,13 @@ export type MaParams = {
   minAvgTradeValue: number;
   /** 손절 — 매수가 대비 하락폭(0.04 = −4%) */
   stopPct: number;
-  /** and: 종가가 단기선 아래이면서 하락폭 이상일 때 / or: 둘 중 하나만 돼도 */
-  stopMode: "and" | "or";
+  /** and: 종가가 단기선 아래이면서 하락폭 이상일 때 / or: 둘 중 하나만 돼도 / pct: 선과 상관없이 하락폭만 */
+  stopMode: "and" | "or" | "pct";
   take: TakeRule;
   /** 이만큼 들고 있어도 익절·손절이 없으면 그날 종가에 정리(매수일 포함 거래일 수) */
   maxHold: number;
+  /** 시장 필터. 주면 신호일에 true 인 날만 삽니다(예: 지수가 60일선 위). 없으면 거르지 않습니다 */
+  marketOk?: (day: string) => boolean;
 };
 
 export const MA_DEFAULTS: MaParams = {
@@ -104,6 +106,7 @@ export function simulateMaBounce(bars: readonly Bar[], p: MaParams = MA_DEFAULTS
     // 거래량은 신호일을 뺀 직전 평균과 비교합니다. 오늘을 넣으면 급증이 평균을 끌어올립니다.
     if (!(bars[i]!.volume >= p.volMult * vAvg[i - 1]!)) continue;
     if (!(tvAvg[i]! >= p.minAvgTradeValue)) continue;
+    if (p.marketOk && !p.marketOk(bars[i]!.tradeDay)) continue;
 
     const e = i + 1;
     const buyPrice = bars[e]!.open;
@@ -118,7 +121,8 @@ export function simulateMaBounce(bars: readonly Bar[], p: MaParams = MA_DEFAULTS
       if (takeHit) { exit = { k, price: c[k]!, day: bars[k]!.tradeDay, reason: "take" }; break; }
       const below = c[k]! < s[k]!;
       const loss = c[k]! <= buyPrice * (1 - p.stopPct);
-      if (p.stopMode === "and" ? below && loss : below || loss) {
+      const stopHit = p.stopMode === "and" ? below && loss : p.stopMode === "or" ? below || loss : loss;
+      if (stopHit) {
         // 다음 날 시가가 없으면(데이터 끝) 그날 종가로 둡니다.
         const nx = bars[k + 1];
         exit = nx && nx.open > 0
