@@ -7,20 +7,22 @@
 import { useEffect, useRef } from "react";
 import {
   CandlestickSeries, HistogramSeries, LineStyle, createChart, createSeriesMarkers,
-  type IChartApi, type SeriesMarker, type Time,
+  type IChartApi, type IPrimitivePaneRenderer, type ISeriesApi, type ISeriesPrimitive, type SeriesAttachedParameter, type SeriesMarker, type Time,
 } from "lightweight-charts";
 
 export type Candle = { time: string; open: number; high: number; low: number; close: number; volume: number };
 /** buy·target 은 상승색, sell·stop 은 하락색. 손절·목표는 점선입니다. */
 export type PriceLine = { price: number; label: string; kind: "buy" | "sell" | "stop" | "target" };
 export type DayMark = { time: string; label: string; kind: "buy" | "sell" | "pick" };
+/** 규칙상 보유 구간. 그 기간 봉의 고가~저가를 박스로 묶습니다. up·down 은 결과 색, flat 은 아직 모름 */
+export type HoldSpan = { from: string; to: string; tone: "up" | "down" | "flat" };
 
 /** 차트 상자 기준으로 읽습니다. 비공개 화면은 `.term` 범위에서 색 변수를 덮어씁니다. */
 function cssVar(el: HTMLElement, name: string): string {
   return getComputedStyle(el).getPropertyValue(name).trim();
 }
 
-/** "#rrggbb" 를 투명도 있는 색으로. 거래량 막대를 흐리게 칠할 때만 씁니다. */
+/** "#rrggbb" 를 투명도 있는 색으로. 거래량 막대와 보유 구간 박스를 흐리게 칠할 때 씁니다. */
 function alpha(hex: string, a: number): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex);
   if (!m) return hex;
@@ -28,8 +30,43 @@ function alpha(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
-export function PriceChart({ candles, lines = [], marks = [], height = 320 }: {
-  candles: readonly Candle[]; lines?: readonly PriceLine[]; marks?: readonly DayMark[]; height?: number;
+/** 보유 구간 박스. 봉 뒤(bottom)에 그려 캔들을 가리지 않습니다. 확대·이동하면 라이브러리가 다시 그립니다. */
+class SpanBox implements ISeriesPrimitive<Time> {
+  private p: SeriesAttachedParameter<Time> | null = null;
+  constructor(private readonly s: HoldSpan, private readonly hi: number, private readonly lo: number,
+    private readonly color: string) {}
+  attached(p: SeriesAttachedParameter<Time>) { this.p = p; }
+  detached() { this.p = null; }
+  paneViews() {
+    const renderer: IPrimitivePaneRenderer = {
+      draw: (target) => {
+        const p = this.p;
+        if (!p) return;
+        const ts = p.chart.timeScale();
+        const series = p.series as ISeriesApi<"Candlestick">;
+        const x1 = ts.timeToCoordinate(this.s.from as Time), x2 = ts.timeToCoordinate(this.s.to as Time);
+        const y1 = series.priceToCoordinate(this.hi), y2 = series.priceToCoordinate(this.lo);
+        if (x1 === null || x2 === null || y1 === null || y2 === null) return;
+        const half = ts.options().barSpacing / 2;
+        target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
+          const x = Math.round((x1 - half) * hr), w = Math.round((x2 - x1 + half * 2) * hr);
+          const y = Math.round((y1 - 6) * vr), h = Math.round((y2 - y1 + 12) * vr);
+          ctx.fillStyle = alpha(this.color, 0.1);
+          ctx.fillRect(x, y, w, h);
+          ctx.strokeStyle = alpha(this.color, 0.7);
+          ctx.lineWidth = Math.max(1, Math.round(hr));
+          ctx.setLineDash([4 * hr, 3 * hr]);
+          ctx.strokeRect(x, y, w, h);
+          ctx.setLineDash([]);
+        });
+      },
+    };
+    return [{ zOrder: () => "bottom" as const, renderer: () => renderer }];
+  }
+}
+
+export function PriceChart({ candles, lines = [], marks = [], spans = [], height = 320 }: {
+  candles: readonly Candle[]; lines?: readonly PriceLine[]; marks?: readonly DayMark[]; spans?: readonly HoldSpan[]; height?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
 
@@ -91,6 +128,13 @@ export function PriceChart({ candles, lines = [], marks = [], height = 320 }: {
           color: m.kind === "sell" ? c.down : m.kind === "buy" ? c.up : c.accent,
         }));
       createSeriesMarkers(price, markers);
+
+      for (const sp of spans) {
+        const inSpan = candles.filter((k) => k.time >= sp.from && k.time <= sp.to);
+        if (inSpan.length === 0) continue;
+        const color = sp.tone === "up" ? c.up : sp.tone === "down" ? c.down : c.text;
+        price.attachPrimitive(new SpanBox(sp, Math.max(...inSpan.map((k) => k.high)), Math.min(...inSpan.map((k) => k.low)), color));
+      }
       chart.timeScale().fitContent();
     };
 
@@ -101,7 +145,7 @@ export function PriceChart({ candles, lines = [], marks = [], height = 320 }: {
       mq.removeEventListener("change", draw);
       chart?.remove();
     };
-  }, [candles, lines, marks, height]);
+  }, [candles, lines, marks, spans, height]);
 
   return <div ref={box} className="chart" style={{ height }} />;
 }

@@ -3,9 +3,10 @@
 // 공개 원칙(CLAUDE.md)을 지킵니다. 실제 매수 여부·수량·손익은 여기 없습니다. publicData.ts 가 애초에 읽지 않습니다.
 // LLM 이 쓴 문장(이유·테마 설명)은 기사가 섞였을 수 있는 데이터라 글자로만 보여 줍니다.
 import Link from "next/link";
-import { PriceChart, type Candle, type DayMark, type PriceLine } from "@/app/_components/PriceChart";
+import { PriceChart, type Candle, type DayMark, type HoldSpan, type PriceLine } from "@/app/_components/PriceChart";
 import { krDay, pct, tone, 억 } from "@/app/_lib/format";
 import type { D1Day, D1DayPick, FilteredDetail, SwingDay, SwingDayPick } from "@/app/_lib/publicData";
+import type { SwingPath } from "@/app/_lib/rulePath";
 
 export type Range = "1m" | "3m" | "6m" | "1y";
 export const RANGE_DAYS: Record<Range, number> = { "1m": 31, "3m": 92, "6m": 183, "1y": 365 };
@@ -106,9 +107,14 @@ function Head({ name, symbol, sub, big, bigLabel, range, rangeHref }: {
   );
 }
 
-function Chart({ candles, error, lines, marks }: { candles: Candle[]; error: string | null; lines: PriceLine[]; marks: DayMark[] }) {
+function Chart({ candles, error, lines, marks, spans }: { candles: Candle[]; error: string | null; lines: PriceLine[]; marks: DayMark[]; spans: HoldSpan[] }) {
   return candles.length > 0
-    ? <PriceChart candles={candles} lines={lines} marks={marks} height={460} />
+    ? (
+      <>
+        <PriceChart candles={candles} lines={lines} marks={marks} spans={spans} height={460} />
+        {spans.length > 0 && <div className="muted" style={{ fontSize: 11, padding: "2px 16px 0" }}>점선 박스는 규칙대로 샀다면 들고 있었을 구간입니다. 빨강은 오름, 파랑은 내림으로 끝났고, 실제 매매 기록이 아닙니다.</div>}
+      </>
+    )
     : <div className="chart chart-empty muted" style={{ height: 460 }}>차트를 불러오지 못했습니다. {error}</div>;
 }
 
@@ -118,14 +124,19 @@ export function D1Center({ d, p, candles, error, range, rangeHref }: {
   const lines: PriceLine[] = [];
   if (p.close !== null) lines.push({ price: p.close, label: "종가", kind: "buy" });
   if (p.open !== null) lines.push({ price: p.open, label: "시초가", kind: "sell" });
-  const marks: DayMark[] = [{ time: d.krxDay, label: "추천(종가)", kind: "pick" }];
-  if (d.sellDay) marks.push({ time: d.sellDay, label: "다음 날 시초가", kind: "sell" });
+  // 규칙상 매매 — 추천일 종가에 사서 다음 거래일 시초가에 팝니다. 실제로 샀는지와 상관없습니다.
+  const marks: DayMark[] = [{ time: d.krxDay, label: "매수(종가)", kind: "buy" }];
+  if (d.sellDay) marks.push({ time: d.sellDay, label: "매도(시초가)", kind: "sell" });
+  const spans: HoldSpan[] = d.sellDay ? [{
+    from: d.krxDay, to: d.sellDay,
+    tone: p.open === null || p.close === null ? "flat" : p.open > p.close ? "up" : p.open < p.close ? "down" : "flat",
+  }] : [];
   const r = p.rationale;
   return (
     <>
       <Head name={p.name} symbol={p.symbol} sub={`종가매매 · ${krDay(d.krxDay)} 추천 · 다음 거래일 시초가 매도`}
         big={p.close} bigLabel="추천일 종가" range={range} rangeHref={rangeHref} />
-      <Chart candles={candles} error={error} lines={lines} marks={marks} />
+      <Chart candles={candles} error={error} lines={lines} marks={marks} spans={spans} />
       <div className="why">
         <div>
           <h4>추천 이유</h4>
@@ -147,21 +158,34 @@ export function D1Center({ d, p, candles, error, range, rangeHref }: {
   );
 }
 
-export function SwingCenter({ d, p, candles, error, range, rangeHref }: {
-  d: SwingDay; p: SwingDayPick; candles: Candle[]; error: string | null; range: Range; rangeHref: (r: Range) => string;
+export function SwingCenter({ d, p, path, candles, error, range, rangeHref }: {
+  d: SwingDay; p: SwingDayPick; path: SwingPath | null; candles: Candle[]; error: string | null; range: Range; rangeHref: (r: Range) => string;
 }) {
   const lines: PriceLine[] = [
     { price: p.buyHigh, label: "매수가", kind: "buy" },
     { price: p.target, label: "익절", kind: "target" },
     { price: p.stop, label: "손절", kind: "stop" },
   ];
-  const marks: DayMark[] = [{ time: d.krxDay, label: "추천", kind: "pick" }];
-  if (d.endDay) marks.push({ time: d.endDay, label: "5거래일째", kind: "sell" });
+  // 규칙대로 샀다면의 경로(일봉 추정). 매수가에 안 닿았으면 추천 표시만 남깁니다.
+  const marks: DayMark[] = [];
+  const spans: HoldSpan[] = [];
+  if (path?.bought) {
+    marks.push({ time: path.buyDay, label: path.uncertain ? "매수?" : "매수", kind: "buy" });
+    if (path.targetDay) marks.push({ time: path.targetDay, label: "익절가 닿음", kind: "pick" });
+    if (path.exit) marks.push({ time: path.exit.day, label: path.exit.reason === "stop" ? "손절" : "5거래일째 정리", kind: "sell" });
+    const end = path.exit?.day ?? d.endDay;
+    if (end) {
+      const r = path.exit ? path.exit.price - path.buyPrice : 0;
+      spans.push({ from: path.buyDay, to: end, tone: !path.exit ? "flat" : r > 0 ? "up" : r < 0 ? "down" : "flat" });
+    }
+  } else {
+    marks.push({ time: d.krxDay, label: path ? "추천 · 매수가 안 닿음" : "추천", kind: "pick" });
+  }
   return (
     <>
       <Head name={p.name} symbol={p.symbol} sub={`테마 스윙 · ${p.theme} · ${krDay(d.krxDay)} 추천`}
         big={p.buyHigh} bigLabel="추천 매수가(상한)" range={range} rangeHref={rangeHref} />
-      <Chart candles={candles} error={error} lines={lines} marks={marks} />
+      <Chart candles={candles} error={error} lines={lines} marks={marks} spans={spans} />
       <div className="why">
         <div>
           <h4>추천 이유</h4>
@@ -328,7 +352,7 @@ export function D1Right({ d, p }: { d: D1Day; p: D1DayPick }) {
   );
 }
 
-export function SwingRight({ d, p }: { d: SwingDay; p: SwingDayPick }) {
+export function SwingRight({ d, p, path }: { d: SwingDay; p: SwingDayPick; path: SwingPath | null }) {
   const rows = [
     { k: "익절", v: p.target, cls: "up" },
     { k: "매수가", v: p.buyHigh, cls: "" },
@@ -346,6 +370,27 @@ export function SwingRight({ d, p }: { d: SwingDay; p: SwingDayPick }) {
           </div>
         ))}
         <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>매수가는 이 가격 이하에서만 산다는 상한입니다. 모두 추천 당시 값입니다.</div>
+      </div>
+
+      <div className="ph">규칙대로였다면 <span className="muted">일봉 추정</span></div>
+      <div className="box">
+        {path === null ? <div className="muted">일봉이 없어 추정하지 못했습니다.</div>
+          : !path.bought ? <div className="muted">추천일 저가가 매수가에 닿지 않아 사지 않았을 날입니다.</div>
+          : (
+            <>
+              <div className="kv"><span>매수 · {krDay(path.buyDay)}</span><span>{num(path.buyPrice)}</span></div>
+              {path.exit ? (
+                <div className="kv"><span>{path.exit.reason === "stop" ? "손절" : "정리"} · {krDay(path.exit.day)}</span>
+                  <span className={tone(path.exit.price - path.buyPrice)}>{num(path.exit.price)} ({pct(path.exit.price / path.buyPrice - 1, 1)})</span></div>
+              ) : <div className="kv"><span>정리</span><span className="muted">일봉 집계 전</span></div>}
+              {path.targetDay && <div className="kv"><span>익절가 닿음</span><span>{krDay(path.targetDay)}</span></div>}
+              <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>
+                실제 매매가 아니라 규칙을 일봉에 대 본 값입니다(비용 전).
+                {path.uncertain && " 시가가 매수가 위였고 장중에만 닿아, 10시 전이었는지는 모릅니다."}
+                {path.targetDay && " 익절가는 알림만 보내는 규칙이라 정리에 넣지 않았습니다."}
+              </div>
+            </>
+          )}
       </div>
 
       <div className="ph">기간</div>

@@ -9,6 +9,7 @@ import {
 } from "@/app/_components/PublicTerminal";
 import { loadPublicCandles } from "@/app/_lib/candles";
 import { d1Days, filteredDetail, swingDays, type D1Day, type SwingDay } from "@/app/_lib/publicData";
+import { swingRulePath } from "@/app/_lib/rulePath";
 import { kstDate } from "@/lib/market";
 import { isTradingDay, loadCalendar } from "@/modules/calendar";
 import { addDays } from "@/modules/calendar/date";
@@ -94,8 +95,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
       sel = pick.p.key;
       const w = chartWindow(pick.d.krxDay, pick.d.endDay ?? pick.d.krxDay, range);
       const { candles, error } = await loadPublicCandles(pick.p.symbol, w.from, w.to);
-      center = <SwingCenter d={pick.d} p={pick.p} candles={candles} error={error} range={range} rangeHref={(r) => url({ sel, range: r })} />;
-      right = <SwingRight d={pick.d} p={pick.p} />;
+      const path = swingRulePath(candles, { krxDay: pick.d.krxDay, endDay: pick.d.endDay, buyHigh: pick.p.buyHigh, stop: pick.p.stop, target: pick.p.target });
+      center = <SwingCenter d={pick.d} p={pick.p} path={path} candles={candles} error={error} range={range} rangeHref={(r) => url({ sel, range: r })} />;
+      right = <SwingRight d={pick.d} p={pick.p} path={path} />;
     } else if (empty) {
       sel = dayKey("sw", empty.krxDay);
       center = <SwingNoPickCenter d={empty} />;
