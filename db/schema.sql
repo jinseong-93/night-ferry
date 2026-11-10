@@ -382,6 +382,49 @@ create table if not exists llm_usage (
 );
 create index if not exists llm_usage_created_at_idx on llm_usage (created_at desc);
 
+-- ── 미국 관찰 탭 (src/modules/usScan) ─────────────────────────────────
+-- 매매와 관계없는 관찰 목록입니다. 공개 화면이 읽습니다. 일봉 원본은 저장하지 않고 관찰 종목의 차트용 일봉만 둡니다.
+
+-- KIS 해외 시세의 거래소·표기. exch 가 null 이면 못 찾음(사흘 뒤 다시 찾음)
+create table if not exists us_listing (
+  symbol     text primary key,
+  exch       text,
+  kis_symbol text,
+  checked_at timestamptz not null default now()
+);
+
+-- 데이터 기준일(미국 동부 날짜)마다 한 줄. next_index 로 끊긴 곳부터 이어 갑니다
+create table if not exists us_scan_runs (
+  us_day         date primary key,
+  next_index     integer not null default 0,
+  done           boolean not null default false,
+  scanned        integer not null default 0,
+  hits           integer not null default 0,
+  failed         integer not null default 0,
+  spx_above_ma60 boolean,
+  lease_until    timestamptz,
+  started_at     timestamptz,
+  finished_at    timestamptz
+);
+
+-- 조건에 맞은 종목. 비율은 소수(0.012 = 1.2%), 가격은 달러. bars 는 [날짜,시,고,저,종,거래량] 배열
+create table if not exists us_scan_hits (
+  us_day             date not null,
+  symbol             text not null,
+  name               text not null,
+  sector             text not null,
+  close              double precision not null,
+  day_move           double precision not null,
+  five_day_move      double precision not null,
+  above_short        double precision not null,
+  above_long         double precision not null,
+  deepest_dip        double precision not null,
+  days_since_recover integer not null,
+  avg_trade_value    bigint not null,
+  bars               jsonb not null default '[]'::jsonb,
+  primary key (us_day, symbol)
+);
+
 -- 새 테이블은 RLS 가 꺼진 채 생깁니다(CLAUDE.md). 앱은 소유자(postgres)라 정책 없이 켜도 읽고 씁니다.
 alter table swing_settings enable row level security;
 alter table swing_briefs enable row level security;
@@ -389,6 +432,9 @@ alter table swing_picks enable row level security;
 alter table swing_positions enable row level security;
 alter table swing_orders enable row level security;
 alter table llm_usage enable row level security;
+alter table us_listing enable row level security;
+alter table us_scan_runs enable row level security;
+alter table us_scan_hits enable row level security;
 
 -- ── 마이그레이션 ────────────────────────────────────────────────────────
 --

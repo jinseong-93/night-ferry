@@ -3,9 +3,9 @@
 // 공개 원칙(CLAUDE.md)을 지킵니다. 실제 매수 여부·수량·손익은 여기 없습니다. publicData.ts 가 애초에 읽지 않습니다.
 // LLM 이 쓴 문장(이유·테마 설명)은 기사가 섞였을 수 있는 데이터라 글자로만 보여 줍니다.
 import Link from "next/link";
-import { PriceChart, type Candle, type DayMark, type HoldSpan, type PriceLine } from "@/app/_components/PriceChart";
+import { PriceChart, type Candle, type DayMark, type HoldSpan, type Overlay, type PriceLine } from "@/app/_components/PriceChart";
 import { krDay, pct, tone, 억 } from "@/app/_lib/format";
-import type { D1Day, D1DayPick, FilteredDetail, SwingDay, SwingDayPick } from "@/app/_lib/publicData";
+import type { D1Day, D1DayPick, FilteredDetail, SwingDay, SwingDayPick, UsWatchDay, UsWatchHit } from "@/app/_lib/publicData";
 import type { SwingPath } from "@/app/_lib/rulePath";
 
 export type Range = "1m" | "3m" | "6m" | "1y";
@@ -403,6 +403,116 @@ export function SwingRight({ d, p, path }: { d: SwingDay; p: SwingDayPick; path:
       <div className="ph">규칙</div>
       <div className="box muted" style={{ fontSize: 12, lineHeight: 1.6 }}>
         09:00~10:00 매수가 이하 지정가 매수 → 손절가에 닿으면 자동 손절, 익절가에 닿으면 알림 → 5거래일째 15:10 남은 물량 정리.
+      </div>
+    </>
+  );
+}
+
+// ── 미국 관찰 ──────────────────────────────────────────────────────────
+// 매매하지 않는 관찰 목록입니다. 이평선 눌림목 모양 조건은 src/modules/backtest/maScan.ts 에 있습니다.
+
+const usd = (v: number) => `$${v.toFixed(2)}`;
+
+export function UsList({ days, sel, href }: { days: UsWatchDay[]; sel: string | null; href: (k: string) => string }) {
+  if (days.length === 0) return <div className="empty">아직 스캔 기록이 없습니다.</div>;
+  return (
+    <>
+      {days.map((d) => (
+        <div key={d.usDay}>
+          <div className="sec">{krDay(d.usDay)} 미국 장{d.scanned > 0 && <span className="funnel"> · {d.scanned}→{d.hits.length}</span>}</div>
+          {d.hits.length === 0
+            ? <div className="item dim"><span className="n">조건에 맞는 종목 없음</span></div>
+            : d.hits.map((h) => (
+              <Item
+                key={h.key} href={href(h.key)} sel={sel === h.key} name={h.symbol} badge={`${h.daysSinceRecover}일째`}
+                sub={h.name} right={usd(h.close)}
+                rightSub={<span className={tone(h.dayMove)}>{pct(h.dayMove, 1)} · 20일선 {pct(h.aboveShort, 1)}</span>}
+              />
+            ))}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** 이동평균선(종가). 앞쪽 n−1 개는 값이 없어 빠집니다. */
+function maLine(candles: readonly Candle[], n: number): { time: string; value: number }[] {
+  const out: { time: string; value: number }[] = [];
+  let sum = 0;
+  candles.forEach((k, i) => {
+    sum += k.close;
+    if (i >= n) sum -= candles[i - n]!.close;
+    if (i >= n - 1) out.push({ time: k.time, value: Math.round((sum / n) * 100) / 100 });
+  });
+  return out;
+}
+
+export function UsCenter({ d, h, candles }: { d: UsWatchDay; h: UsWatchHit; candles: Candle[] }) {
+  const overlays: Overlay[] = [
+    { label: "20일선", main: true, points: maLine(candles, 20) },
+    { label: "60일선", main: false, points: maLine(candles, 60) },
+  ];
+  // 두 선 위로 돌아온 날. 기준일에서 회복 일수만큼 거슬러 갑니다.
+  const i = candles.findIndex((k) => k.time === d.usDay);
+  const back = i >= 0 ? candles[i - h.daysSinceRecover + 1] : undefined;
+  const marks: DayMark[] = back ? [{ time: back.time, label: "회복", kind: "buy" }] : [];
+  return (
+    <>
+      <div className="head">
+        <div>
+          <div><span className="nm">{h.name}</span><span className="cd">{h.symbol}</span></div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>미국 관찰 · {h.sector} · {krDay(d.usDay)} 미국 장 기준</div>
+        </div>
+        <div><div className="big">{usd(h.close)}</div><div className="muted" style={{ fontSize: 11, marginTop: 2 }}>기준일 종가</div></div>
+      </div>
+      {candles.length > 0
+        ? (
+          <>
+            <PriceChart candles={candles} marks={marks} overlays={overlays} usd height={460} />
+            <div className="muted" style={{ fontSize: 11, padding: "2px 16px 0" }}>굵은 선은 20일선, 흐린 선은 60일선입니다. 최근에 20일선 아래로 내려갔다가 두 선 위로 돌아온 모양입니다.</div>
+          </>
+        )
+        : <div className="chart chart-empty muted" style={{ height: 460 }}>차트 일봉이 없습니다(90일 지난 기록은 지웁니다).</div>}
+    </>
+  );
+}
+
+export function UsRight({ d, h }: { d: UsWatchDay; h: UsWatchHit }) {
+  const rows: [string, React.ReactNode][] = [
+    ["오늘 등락", <span key="a" className={tone(h.dayMove)}>{pct(h.dayMove, 1)}</span>],
+    ["최근 5일", <span key="b" className={tone(h.fiveDayMove)}>{pct(h.fiveDayMove, 1)}</span>],
+    ["20일선 대비", pct(h.aboveShort, 1)],
+    ["60일선 대비", pct(h.aboveLong, 1)],
+    ["최근 눌림 최저", <span key="c" className="down">{pct(h.deepestDip, 1)}</span>],
+    ["두 선 위 회복", `${h.daysSinceRecover}일째`],
+    ["20일 평균 거래대금", `$${Math.round(h.avgTradeValue / 1e6).toLocaleString()}M`],
+  ];
+  return (
+    <>
+      <div className="ph">지금 모양 <span className="muted">{krDay(d.usDay)} 종가</span></div>
+      <div className="box">
+        {rows.map(([k, v]) => <div key={k} className="kv"><span>{k}</span><span>{v}</span></div>)}
+      </div>
+      <div className="ph">시장</div>
+      <div className="box">
+        <div className="kv"><span>S&amp;P500 지수</span>
+          <span>{d.spxAboveMa60 === null ? "—" : d.spxAboveMa60 ? "60일선 위" : <span className="down">60일선 아래</span>}</span></div>
+      </div>
+      <UsRule />
+    </>
+  );
+}
+
+export function UsRule() {
+  return (
+    <>
+      <div className="ph">고르는 조건</div>
+      <div className="box muted" style={{ fontSize: 12, lineHeight: 1.6 }}>
+        S&amp;P500 종목 중 60일선이 올라가는 중이고, 최근 10거래일 안에 20일선 아래로 마감한 날이 있었는데,
+        지금은 20일선·60일선 둘 다 위에 있는 종목입니다. 오늘 ±3%·5일 ±8% 안에서 잠잠하고, 20일선보다 5% 넘게 떠나지 않았으며,
+        20일 평균 거래대금이 2,000만 달러 이상이어야 합니다.
+        <br /><br />
+        관찰용 목록이며 매수 신호가 아닙니다. 2020~2026 백테스트에서 이 모양을 산 결과는 아무 날에나 산 것보다 낫지 않았습니다.
       </div>
     </>
   );

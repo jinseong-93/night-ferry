@@ -1,14 +1,15 @@
-// 공개 메인. HTS 처럼 3칸 — 왼쪽 검색·날짜별 추천 목록(종가매매·테마 스윙 탭), 가운데 차트·이유, 오른쪽 가격·지표.
+// 공개 메인. HTS 처럼 3칸 — 왼쪽 검색·날짜별 추천 목록(종가매매·테마 스윙·미국 관찰 탭), 가운데 차트·이유, 오른쪽 가격·지표.
 //
 // 읽기 전용입니다(CLAUDE.md 안전 규칙 2). 검색은 주소의 q 로 거르는 GET 이라 아무것도 바꾸지 않습니다.
 // 실제 매수 여부·수량·손익은 보여 주지 않습니다. 추천과 그 이유만 지난 기록으로 공개합니다(publicData.ts).
 import Link from "next/link";
 import { MarketClock } from "@/app/_components/MarketClock";
 import {
-  D1Center, D1List, D1NoPickCenter, D1Right, NoPickRight, RANGE_DAYS, SwingCenter, SwingList, SwingNoPickCenter, SwingRight, dayKey, type Range,
+  D1Center, D1List, D1NoPickCenter, D1Right, NoPickRight, RANGE_DAYS, SwingCenter, SwingList, SwingNoPickCenter, SwingRight,
+  UsCenter, UsList, UsRight, UsRule, dayKey, type Range,
 } from "@/app/_components/PublicTerminal";
 import { loadPublicCandles } from "@/app/_lib/candles";
-import { d1Days, filteredDetail, swingDays, type D1Day, type SwingDay } from "@/app/_lib/publicData";
+import { d1Days, filteredDetail, swingDays, usWatchBars, usWatchDays, type D1Day, type SwingDay, type UsWatchDay } from "@/app/_lib/publicData";
 import { swingRulePath } from "@/app/_lib/rulePath";
 import { kstDate } from "@/lib/market";
 import { isTradingDay, loadCalendar } from "@/modules/calendar";
@@ -17,7 +18,7 @@ import { addDays } from "@/modules/calendar/date";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "밤배 — 알고리즘 추천 기록" };
 
-type Tab = "d1" | "swing";
+type Tab = "d1" | "swing" | "us";
 
 /** 이름·코드에 검색어가 들어간 추천만 남깁니다. 검색 중에는 추천 없는 날을 뺍니다. */
 function filterDays<T extends { picks: { name: string; symbol: string }[] }>(days: T[], q: string): T[] {
@@ -39,7 +40,7 @@ function chartWindow(krxDay: string, end: string, range: Range): { from: string;
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ tab?: string; sel?: string; q?: string; range?: string; only?: string }> }) {
   const sp = await searchParams;
-  const tab: Tab = sp.tab === "swing" ? "swing" : "d1";
+  const tab: Tab = sp.tab === "swing" || sp.tab === "us" ? sp.tab : "d1";
   // 추천 있는 날만 보기. 탭을 바꾸거나 검색·선택해도 유지합니다.
   const only = sp.only === "picks";
   const q = (sp.q ?? "").trim().slice(0, 30);
@@ -58,14 +59,19 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
     return s ? `/?${s}` : "/";
   };
 
-  const [d1All, swAll, cal] = await Promise.all([
+  const [d1All, swAll, usAll, cal] = await Promise.all([
     tab === "d1" ? d1Days() : Promise.resolve([] as D1Day[]),
     tab === "swing" ? swingDays() : Promise.resolve([] as SwingDay[]),
+    tab === "us" ? usWatchDays().catch(() => [] as UsWatchDay[]) : Promise.resolve([] as UsWatchDay[]),
     loadCalendar(today, today).catch(() => null),
   ]);
   const withPicks = <T extends { picks: unknown[] }>(days: T[]) => (only ? days.filter((d) => d.picks.length > 0) : days);
   const d1 = withPicks(filterDays(d1All, q));
   const sw = withPicks(filterDays(swAll, q));
+  const qs = q.toLowerCase();
+  const us = usAll
+    .map((d) => ({ ...d, hits: q ? d.hits.filter((h) => h.symbol.toLowerCase().includes(qs) || h.name.toLowerCase().includes(qs)) : d.hits }))
+    .filter((d) => !(q || only) || d.hits.length > 0);
 
   // 선택. 없거나 틀리면 가장 최근 추천 종목입니다.
   let center: React.ReactNode = <div className="empty">아직 공개할 기록이 없습니다.</div>;
@@ -86,6 +92,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
       sel = dayKey("d1", empty.krxDay);
       center = <D1NoPickCenter d={empty} f={empty.screened > 0 || empty.status === "paused" ? await filteredDetail(empty.krxDay) : null} />;
       right = <NoPickRight kind="d1" d={empty} />;
+    }
+  } else if (tab === "us") {
+    const all = us.flatMap((d) => d.hits.map((h) => ({ d, h })));
+    const hit = all.find((x) => x.h.key === sp.sel) ?? (sp.sel ? undefined : all[0]);
+    if (hit) {
+      sel = hit.h.key;
+      center = <UsCenter d={hit.d} h={hit.h} candles={await usWatchBars(hit.d.usDay, hit.h.symbol).catch(() => [])} />;
+      right = <UsRight d={hit.d} h={hit.h} />;
+    } else {
+      center = <div className="empty">{us.length === 0 ? "아직 미국 스캔 기록이 없습니다." : "조건에 맞는 종목이 없습니다."}</div>;
+      right = <UsRule />;
     }
   } else {
     const pick = sw.flatMap((d) => d.picks.map((p) => ({ d, p }))).find((x) => x.p.key === sp.sel)
@@ -130,24 +147,29 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
           <nav className="ttabs" aria-label="매매법">
             <Link href={url({ tab: "d1" })} className={tab === "d1" ? "on" : ""}>종가매매</Link>
             <Link href={url({ tab: "swing" })} className={tab === "swing" ? "on" : ""}>테마 스윙</Link>
+            <Link href={url({ tab: "us" })} className={tab === "us" ? "on" : ""}>미국 관찰</Link>
           </nav>
           <form action="/" method="get" className="search" role="search">
-            {tab === "swing" && <input type="hidden" name="tab" value="swing" />}
+            {tab !== "d1" && <input type="hidden" name="tab" value={tab} />}
             {only && <input type="hidden" name="only" value="picks" />}
-            <input type="search" name="q" defaultValue={q} placeholder="종목명 · 코드 검색" aria-label="종목 검색" maxLength={30} />
+            <input type="search" name="q" defaultValue={q} placeholder={tab === "us" ? "티커 · 이름 검색" : "종목명 · 코드 검색"} aria-label="종목 검색" maxLength={30} />
             {q && <Link href={url({ tab })} className="muted">지우기</Link>}
           </form>
           <nav className="daysel" aria-label="날짜 보기">
             <Link href={url({ only: false })} className={only ? "" : "on"} scroll={false}>모든 날</Link>
-            <Link href={url({ only: true })} className={only ? "on" : ""} scroll={false}>추천 있는 날만</Link>
+            <Link href={url({ only: true })} className={only ? "on" : ""} scroll={false}>{tab === "us" ? "종목 있는 날만" : "추천 있는 날만"}</Link>
           </nav>
           {tab === "d1"
             ? <D1List days={d1} sel={sel} href={(k) => url({ sel: k })} />
-            : <SwingList days={sw} sel={sel} href={(k) => url({ sel: k })} />}
+            : tab === "swing"
+              ? <SwingList days={sw} sel={sel} href={(k) => url({ sel: k })} />
+              : <UsList days={us} sel={sel} href={(k) => url({ sel: k })} />}
           <div className="foot">
             {tab === "d1"
               ? "장 마감 무렵 수급이 몰린 종목을 종가에 사서 다음 날 시초가에 파는 방식. 기록은 다음 날 09:10 뒤에 올라옵니다. 날짜 옆 숫자는 본 종목→조건 통과→추천. 시초가 옆 %는 추천일 종가 대비 다음 날 시초가 등락(비용 전)입니다."
-              : "아침 기사로 테마를 골라 정한 매수가·익절가·손절가로 최대 5거래일 들고 가는 방식. 추천은 5거래일째 장 마감 뒤에 공개합니다."}
+              : tab === "us"
+                ? "S&P500 에서 20일선 아래로 내려갔다가 20·60일선 위로 돌아와 잠잠하게 버티는 종목입니다. 매매하지 않는 관찰 목록이며, 미국 장이 끝난 다음 날 아침에 갱신됩니다. 배지는 두 선 위로 돌아온 지 며칠째인지입니다."
+                : "아침 기사로 테마를 골라 정한 매수가·익절가·손절가로 최대 5거래일 들고 가는 방식. 추천은 5거래일째 장 마감 뒤에 공개합니다."}
           </div>
         </aside>
         <main className="pane">{center}</main>

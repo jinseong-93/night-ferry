@@ -4,35 +4,18 @@
 // 조건(SCAN_DEFAULTS) — 60일선 상승 중 · 최근 10일 안에 20일선 아래 마감 · 지금은 20·60일선 둘 다 위
 //                      · 오늘 등락 ±3% 안 · 최근 5일 등락 ±8% 안 · 20일선과의 거리 5% 이내 · 20일 평균 거래대금 2,000만 달러↑
 // 매매 신호가 아닙니다. 2026-11 백테스트에서 이 모양은 무작위 진입보다 낫지 않았습니다(docs/RESEARCH_NOTES.md).
-import { readFileSync } from "node:fs";
 import { closeDb, db } from "../src/lib/db.ts";
 import { addDays } from "../src/modules/calendar/date.ts";
 import { SCAN_DEFAULTS, scanMaHold } from "../src/modules/backtest/maScan.ts";
 import { lastCompleteUsDay } from "../src/modules/backtest/usPrices.ts";
+import { SP500 } from "../src/modules/usScan/sp500.ts";
 import { aboveMa, loadByCode, loadIndex } from "./research-common.mjs";
-
-/** data/us-sp500.csv 한 줄 → [티커, 이름, 섹터]. 이름에 쉼표가 있으면 따옴표로 감싸여 있습니다 */
-function parseCsvLine(line) {
-  const out = [];
-  let cur = "", quoted = false;
-  for (const ch of line) {
-    if (ch === '"') quoted = !quoted;
-    else if (ch === "," && !quoted) { out.push(cur); cur = ""; }
-    else cur += ch;
-  }
-  out.push(cur);
-  return out;
-}
 
 const pct = (v, d = 1) => `${v >= 0 ? "+" : ""}${(v * 100).toFixed(d)}%`;
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s).padEnd(n);
 
 try {
-  const meta = new Map(readFileSync(new URL("../data/us-sp500.csv", import.meta.url), "utf8")
-    .split("\n").filter((l) => l && !l.startsWith("#")).slice(1).map((l) => {
-      const [sym, name, sector] = parseCsvLine(l);
-      return [sym, { name: name ?? "", sector: sector ?? "" }];
-    }));
+  const meta = new Map(SP500.map(([sym, name, sector]) => [sym, { name, sector }]));
 
   // 60일선과 그 20일 전 값, 최근 10일 이탈을 보려면 거래일 90일쯤 필요합니다. 넉넉히 200일(달력) 받습니다.
   const [{ last }] = await db()`select to_char(max(trade_day),'YYYY-MM-DD') as last from us_daily_prices`;

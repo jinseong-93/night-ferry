@@ -416,3 +416,42 @@ export async function filteredDetail(krxDay: string): Promise<FilteredDetail | n
     events: events.map((e) => ({ name: e.name, importance: e.importance })),
   };
 }
+
+// ── 미국 관찰 (src/modules/usScan) ─────────────────────────────────────
+// 매매와 관계없는 관찰 목록이라 바로 공개합니다. 실제 매수·계좌 정보는 애초에 없습니다.
+
+export type UsWatchHit = {
+  key: string; symbol: string; name: string; sector: string; close: number;
+  dayMove: number; fiveDayMove: number; aboveShort: number; aboveLong: number; deepestDip: number;
+  daysSinceRecover: number; avgTradeValue: number;
+};
+export type UsWatchDay = { usDay: string; spxAboveMa60: boolean | null; scanned: number; hits: UsWatchHit[] };
+
+/** 끝난 스캔을 최근 것부터. 차트 일봉은 빼고 읽습니다(usWatchBars). */
+export async function usWatchDays(limit = 10): Promise<UsWatchDay[]> {
+  const sql = db();
+  const runs = await sql<{ d: string; spx: boolean | null; scanned: number }[]>`
+    select to_char(us_day,'YYYY-MM-DD') as d, spx_above_ma60 as spx, scanned from us_scan_runs where done order by us_day desc limit ${limit}`;
+  if (runs.length === 0) return [];
+  const rows = await sql<{ d: string; symbol: string; name: string; sector: string; close: number; day_move: number; five_day_move: number;
+    above_short: number; above_long: number; deepest_dip: number; days_since_recover: number; avg_trade_value: string }[]>`
+    select to_char(us_day,'YYYY-MM-DD') as d, symbol, name, sector, close, day_move, five_day_move, above_short, above_long,
+      deepest_dip, days_since_recover, avg_trade_value
+    from us_scan_hits where us_day >= ${runs.at(-1)!.d}
+    order by days_since_recover, above_short`;
+  return runs.map((r) => ({
+    usDay: r.d, spxAboveMa60: r.spx, scanned: r.scanned,
+    hits: rows.filter((h) => h.d === r.d).map((h) => ({
+      key: `us-${h.d}-${h.symbol}`, symbol: h.symbol, name: h.name, sector: h.sector, close: h.close,
+      dayMove: h.day_move, fiveDayMove: h.five_day_move, aboveShort: h.above_short, aboveLong: h.above_long,
+      deepestDip: h.deepest_dip, daysSinceRecover: h.days_since_recover, avgTradeValue: Number(h.avg_trade_value),
+    })),
+  }));
+}
+
+/** 관찰 종목의 차트용 일봉. 저장된 값이라 KIS 를 부르지 않습니다. */
+export async function usWatchBars(usDay: string, symbol: string): Promise<{ time: string; open: number; high: number; low: number; close: number; volume: number }[]> {
+  const [r] = await db()<{ bars: [string, number, number, number, number, number][] }[]>`
+    select bars from us_scan_hits where us_day = ${usDay} and symbol = ${symbol}`;
+  return (r?.bars ?? []).map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
+}

@@ -6,7 +6,7 @@
 
 import { useEffect, useRef } from "react";
 import {
-  CandlestickSeries, HistogramSeries, LineStyle, createChart, createSeriesMarkers,
+  CandlestickSeries, HistogramSeries, LineSeries, LineStyle, createChart, createSeriesMarkers,
   type IChartApi, type IPrimitivePaneRenderer, type ISeriesApi, type ISeriesPrimitive, type SeriesAttachedParameter, type SeriesMarker, type Time,
 } from "lightweight-charts";
 
@@ -14,6 +14,8 @@ export type Candle = { time: string; open: number; high: number; low: number; cl
 /** buy·target 은 상승색, sell·stop 은 하락색. 손절·목표는 점선입니다. */
 export type PriceLine = { price: number; label: string; kind: "buy" | "sell" | "stop" | "target" };
 export type DayMark = { time: string; label: string; kind: "buy" | "sell" | "pick" };
+/** 이동평균 같은 보조선. main 은 강조색, 나머지는 흐린 글자색입니다 */
+export type Overlay = { label: string; main: boolean; points: { time: string; value: number }[] };
 /** 규칙상 보유 구간. 그 기간 봉의 고가~저가를 박스로 묶습니다. up·down 은 결과 색, flat 은 아직 모름 */
 export type HoldSpan = { from: string; to: string; tone: "up" | "down" | "flat" };
 
@@ -65,8 +67,11 @@ class SpanBox implements ISeriesPrimitive<Time> {
   }
 }
 
-export function PriceChart({ candles, lines = [], marks = [], spans = [], height = 320 }: {
-  candles: readonly Candle[]; lines?: readonly PriceLine[]; marks?: readonly DayMark[]; spans?: readonly HoldSpan[]; height?: number;
+export function PriceChart({ candles, lines = [], marks = [], spans = [], overlays = [], usd = false, height = 320 }: {
+  candles: readonly Candle[]; lines?: readonly PriceLine[]; marks?: readonly DayMark[]; spans?: readonly HoldSpan[];
+  overlays?: readonly Overlay[];
+  /** 달러 가격이면 소수 둘째 자리까지 보입니다 */
+  usd?: boolean; height?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
 
@@ -90,7 +95,7 @@ export function PriceChart({ candles, lines = [], marks = [], spans = [], height
         // 맨 오른쪽 봉의 표시 글자가 잘리지 않게 빈 칸을 둡니다.
         timeScale: { borderVisible: false, rightOffset: 4 },
         crosshair: { horzLine: { labelBackgroundColor: c.text }, vertLine: { labelBackgroundColor: c.text } },
-        localization: { locale: "ko-KR", priceFormatter: (p: number) => Math.round(p).toLocaleString("ko-KR") },
+        localization: { locale: "ko-KR", priceFormatter: (p: number) => usd ? p.toFixed(2) : Math.round(p).toLocaleString("ko-KR") },
       });
       const price = chart.addSeries(CandlestickSeries, {
         upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down,
@@ -129,6 +134,14 @@ export function PriceChart({ candles, lines = [], marks = [], spans = [], height
         }));
       createSeriesMarkers(price, markers);
 
+      for (const o of overlays) {
+        const line = chart.addSeries(LineSeries, {
+          color: o.main ? c.accent : c.text, lineWidth: o.main ? 2 : 1, title: o.label,
+          priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+        });
+        line.setData(o.points.map((p) => ({ time: p.time as Time, value: p.value })));
+      }
+
       for (const sp of spans) {
         const inSpan = candles.filter((k) => k.time >= sp.from && k.time <= sp.to);
         if (inSpan.length === 0) continue;
@@ -145,7 +158,7 @@ export function PriceChart({ candles, lines = [], marks = [], spans = [], height
       mq.removeEventListener("change", draw);
       chart?.remove();
     };
-  }, [candles, lines, marks, spans, height]);
+  }, [candles, lines, marks, spans, overlays, usd, height]);
 
   return <div ref={box} className="chart" style={{ height }} />;
 }

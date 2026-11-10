@@ -1,15 +1,15 @@
 // 미국 S&P500 종목 일봉과 SPX 지수를 연구 DB 에 모읍니다. 실행: npm run us:collect [-- 시작일 종료일]
 //
-// 종목 목록은 data/us-sp500.csv(2026-11-06 기준 구성 종목)입니다. 기본 기간은 2020-01-01 ~ 마지막으로 끝난 미국 장.
+// 종목 목록은 src/modules/usScan/sp500.ts(2026-11-06 기준 구성 종목)입니다. 기본 기간은 2020-01-01 ~ 마지막으로 끝난 미국 장.
 // 종목당 호출 약 20회(100건씩) + 거래소 찾기 1~3회라 500종목이면 1만 회 남짓입니다. 한 시간 안팎 걸립니다.
 // 중간에 끊겨도 다시 실행하면 끝난 종목은 건너뜁니다(us_collect_progress). 처음부터 받으려면 --fresh.
 // 최신 일봉만 더 받으려면 시작일을 줍니다. 예: npm run us:collect -- 2026-10-01 → 그 뒤만 받아 10분 남짓.
 // 한 번 찾은 거래소·표기는 다시 찾지 않습니다.
 // 조회만 합니다. 주문은 없습니다.
-import { readFileSync } from "node:fs";
 import { closeDb, db } from "../src/lib/db.ts";
 import { getRateLimitHits } from "../src/lib/kis/client.ts";
 import { fetchUsDaily, fetchUsIndex, findUsListing, lastCompleteUsDay, saveUsDaily } from "../src/modules/backtest/usPrices.ts";
+import { SP500 } from "../src/modules/usScan/sp500.ts";
 
 for (const name of ["DATABASE_URL", "KIS_APP_KEY", "KIS_APP_SECRET", "KIS_ACCOUNT_NO"]) {
   if (!process.env[name]) {
@@ -24,8 +24,7 @@ const [fromArg, toArg] = args.filter((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
 const fromDay = fromArg ?? "2020-01-01";
 const toDay = toArg ?? lastCompleteUsDay();
 
-const symbols = readFileSync(new URL("../data/us-sp500.csv", import.meta.url), "utf8")
-  .split("\n").filter((l) => l && !l.startsWith("#")).slice(1).map((l) => l.split(",")[0].trim()).filter(Boolean);
+const symbols = SP500.map(([symbol]) => symbol);
 
 const sql = db();
 const started = Date.now();
