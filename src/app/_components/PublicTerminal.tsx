@@ -50,7 +50,9 @@ export function D1List({ days, sel, href }: { days: D1Day[]; sel: string | null;
               right={num(p.close)}
               rightSub={p.open === null
                 ? <span className="muted">시초가 집계 전</span>
-                : <span className={p.close !== null ? tone(p.open - p.close) : ""}>시초 {num(p.open)}</span>}
+                : <span className={p.close !== null ? tone(p.open - p.close) : ""}>
+                    시초 {num(p.open)}{p.close ? ` (${pct(p.open / p.close - 1, 1)})` : ""}
+                  </span>}
             />
           ))}
         </div>
