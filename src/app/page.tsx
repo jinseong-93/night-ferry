@@ -36,16 +36,19 @@ function chartWindow(krxDay: string, end: string, range: Range): { from: string;
   return { from, to };
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ tab?: string; sel?: string; q?: string; range?: string }> }) {
+export default async function Home({ searchParams }: { searchParams: Promise<{ tab?: string; sel?: string; q?: string; range?: string; only?: string }> }) {
   const sp = await searchParams;
   const tab: Tab = sp.tab === "swing" ? "swing" : "d1";
+  // 추천 있는 날만 보기. 탭을 바꾸거나 검색·선택해도 유지합니다.
+  const only = sp.only === "picks";
   const q = (sp.q ?? "").trim().slice(0, 30);
   const range: Range = sp.range && sp.range in RANGE_DAYS ? (sp.range as Range) : "3m";
   const today = kstDate();
-  const url = (o: { tab?: Tab; sel?: string | null; range?: Range }) => {
+  const url = (o: { tab?: Tab; sel?: string | null; range?: Range; only?: boolean }) => {
     const u = new URLSearchParams();
     const t = o.tab ?? tab;
     if (t !== "d1") u.set("tab", t);
+    if (o.only ?? only) u.set("only", "picks");
     if (q && !o.tab) u.set("q", q);
     if (o.sel) u.set("sel", o.sel);
     const r = o.range ?? range;
@@ -59,8 +62,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
     tab === "swing" ? swingDays() : Promise.resolve([] as SwingDay[]),
     loadCalendar(today, today).catch(() => null),
   ]);
-  const d1 = filterDays(d1All, q);
-  const sw = filterDays(swAll, q);
+  const withPicks = <T extends { picks: unknown[] }>(days: T[]) => (only ? days.filter((d) => d.picks.length > 0) : days);
+  const d1 = withPicks(filterDays(d1All, q));
+  const sw = withPicks(filterDays(swAll, q));
 
   // 선택. 없거나 틀리면 가장 최근 추천 종목입니다.
   let center: React.ReactNode = <div className="empty">아직 공개할 기록이 없습니다.</div>;
@@ -127,9 +131,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
           </nav>
           <form action="/" method="get" className="search" role="search">
             {tab === "swing" && <input type="hidden" name="tab" value="swing" />}
+            {only && <input type="hidden" name="only" value="picks" />}
             <input type="search" name="q" defaultValue={q} placeholder="종목명 · 코드 검색" aria-label="종목 검색" maxLength={30} />
             {q && <Link href={url({ tab })} className="muted">지우기</Link>}
           </form>
+          <nav className="daysel" aria-label="날짜 보기">
+            <Link href={url({ only: false })} className={only ? "" : "on"} scroll={false}>모든 날</Link>
+            <Link href={url({ only: true })} className={only ? "on" : ""} scroll={false}>추천 있는 날만</Link>
+          </nav>
           {tab === "d1"
             ? <D1List days={d1} sel={sel} href={(k) => url({ sel: k })} />
             : <SwingList days={sw} sel={sel} href={(k) => url({ sel: k })} />}
