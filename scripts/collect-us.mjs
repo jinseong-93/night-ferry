@@ -3,6 +3,8 @@
 // 종목 목록은 data/us-sp500.csv(2026-11-06 기준 구성 종목)입니다. 기본 기간은 2020-01-01 ~ 마지막으로 끝난 미국 장.
 // 종목당 호출 약 20회(100건씩) + 거래소 찾기 1~3회라 500종목이면 1만 회 남짓입니다. 한 시간 안팎 걸립니다.
 // 중간에 끊겨도 다시 실행하면 끝난 종목은 건너뜁니다(us_collect_progress). 처음부터 받으려면 --fresh.
+// 최신 일봉만 더 받으려면 시작일을 줍니다. 예: npm run us:collect -- 2026-10-01 → 그 뒤만 받아 10분 남짓.
+// 한 번 찾은 거래소·표기는 다시 찾지 않습니다.
 // 조회만 합니다. 주문은 없습니다.
 import { readFileSync } from "node:fs";
 import { closeDb, db } from "../src/lib/db.ts";
@@ -45,12 +47,14 @@ try {
   // 2) 종목
   const done = new Map((fresh ? [] : await sql`select symbol, exch, kis_symbol, status from us_collect_progress
     where from_day <= ${fromDay} and to_day >= ${toDay}`).map((r) => [r.symbol, r]));
+  const known = new Map((await sql`select symbol, exch, kis_symbol from us_collect_progress where status = 'done' and exch is not null`)
+    .map((r) => [r.symbol, { exch: r.exch, kisSymbol: r.kis_symbol }]));
   let ok = 0, skipped = 0, failed = 0, notFound = 0, rowsTotal = 0;
   for (const [i, symbol] of symbols.entries()) {
     const prev = done.get(symbol);
     if (prev && (prev.status === "done" || prev.status === "not_found")) { skipped++; continue; }
     try {
-      const listing = await findUsListing(symbol, toDay);
+      const listing = known.get(symbol) ?? (await findUsListing(symbol, toDay));
       if (!listing) {
         notFound++;
         await sql`insert into us_collect_progress (symbol, from_day, to_day, status, error) values (${symbol}, ${fromDay}, ${toDay}, 'not_found', '세 거래소 모두 일봉 없음')
@@ -64,7 +68,8 @@ try {
       ok++;
       await sql`insert into us_collect_progress (symbol, exch, kis_symbol, from_day, to_day, rows, status)
         values (${symbol}, ${listing.exch}, ${listing.kisSymbol}, ${fromDay}, ${toDay}, ${rows.length}, 'done')
-        on conflict (symbol) do update set exch = excluded.exch, kis_symbol = excluded.kis_symbol, from_day = excluded.from_day,
+        on conflict (symbol) do update set exch = excluded.exch, kis_symbol = excluded.kis_symbol,
+          from_day = least(us_collect_progress.from_day, excluded.from_day),
           to_day = excluded.to_day, rows = excluded.rows, status = excluded.status, error = null, updated_at = now()`;
     } catch (e) {
       failed++;
