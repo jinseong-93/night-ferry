@@ -214,11 +214,35 @@ async function recentCalendar(days: number): Promise<{ cal: Calendar; tradingDay
   return { cal, tradingDays };
 }
 
+/** 처음 기록한 날부터 오늘까지의 달력 일수. 공개 목록을 처음부터 다 보여 주려고 씁니다. 기록이 없으면 45일. */
+async function daysSinceFirst(kind: "d1" | "swing"): Promise<number> {
+  const sql = db();
+  const [r] = kind === "d1"
+    ? await sql<{ first: string | null }[]>`select to_char(min(krx_day),'YYYY-MM-DD') as first from candidates`
+    : await sql<{ first: string | null }[]>`select to_char(min(krx_day),'YYYY-MM-DD') as first from swing_briefs`;
+  if (!r?.first) return 45;
+  return Math.round((Date.parse(kstDate()) - Date.parse(r.first)) / 86_400_000) + 1;
+}
+
+export type D1Summary = { picks: number; withOpen: number; avgMove: number | null; upRatio: number | null };
+
+/** 목록의 추천 종목 누적 — 추천일 종가 대비 다음 날 시초가. 비용 전, 시초가가 나온 종목만 평균합니다. */
+export function d1Summary(days: readonly D1Day[]): D1Summary {
+  const all = days.flatMap((d) => d.picks);
+  const moves = all.filter((p) => p.close !== null && p.open !== null && p.close > 0).map((p) => p.open! / p.close! - 1);
+  return {
+    picks: all.length, withOpen: moves.length,
+    avgMove: moves.length > 0 ? moves.reduce((a, b) => a + b, 0) / moves.length : null,
+    upRatio: moves.length > 0 ? moves.filter((m) => m > 0).length / moves.length : null,
+  };
+}
+
 /**
- * 종가매매 날짜별 기록(최신순). 공개 가능한 날만.
+ * 종가매매 날짜별 기록(최신순). 공개 가능한 날만. 기간을 주지 않으면 처음 기록부터 전부입니다.
  * 추천 종목은 종가·다음 날 시가·이유를, 추천이 없는 날은 그 이유를 담습니다. 매수 여부·수량·손익은 없습니다.
  */
-export async function d1Days(calendarDays = 45): Promise<D1Day[]> {
+export async function d1Days(calendarDays?: number): Promise<D1Day[]> {
+  calendarDays ??= await daysSinceFirst("d1");
   const sql = db();
   const { cal, tradingDays } = await recentCalendar(calendarDays);
   const days = tradingDays.filter((d) => isPublished(d, cal));
@@ -311,8 +335,10 @@ export function dropReason(why: string): string {
 /**
  * 테마 스윙 날짜별 기록(최신순).
  * 추천이 있는 날은 보유 기간이 끝난 뒤에(isSwingPublished), 추천이 없는 날은 들고 있는 것이 없으니 바로 공개합니다.
+ * 기간을 주지 않으면 처음 기록부터 전부입니다.
  */
-export async function swingDays(calendarDays = 45): Promise<SwingDay[]> {
+export async function swingDays(calendarDays?: number): Promise<SwingDay[]> {
+  calendarDays ??= await daysSinceFirst("swing");
   const sql = db();
   const { cal } = await recentCalendar(calendarDays);
   const from = addDays(kstDate(), -calendarDays);
@@ -415,4 +441,43 @@ export async function filteredDetail(krxDay: string): Promise<FilteredDetail | n
     droppedAtReason: rows.filter((r) => !r.excluded_by && !r.picked).map((r) => ({ symbol: r.symbol, name: r.name })),
     events: events.map((e) => ({ name: e.name, importance: e.importance })),
   };
+}
+
+// ── 미국 관찰 (src/modules/usScan) ─────────────────────────────────────
+// 매매와 관계없는 관찰 목록이라 바로 공개합니다. 실제 매수·계좌 정보는 애초에 없습니다.
+
+export type UsWatchHit = {
+  key: string; symbol: string; name: string; sector: string; close: number;
+  dayMove: number; fiveDayMove: number; aboveShort: number; aboveLong: number; deepestDip: number;
+  daysSinceRecover: number; avgTradeValue: number;
+};
+export type UsWatchDay = { usDay: string; spxAboveMa60: boolean | null; scanned: number; hits: UsWatchHit[] };
+
+/** 끝난 스캔을 최근 것부터. 차트 일봉은 빼고 읽습니다(usWatchBars). */
+export async function usWatchDays(limit = 10): Promise<UsWatchDay[]> {
+  const sql = db();
+  const runs = await sql<{ d: string; spx: boolean | null; scanned: number }[]>`
+    select to_char(us_day,'YYYY-MM-DD') as d, spx_above_ma60 as spx, scanned from us_scan_runs where done order by us_day desc limit ${limit}`;
+  if (runs.length === 0) return [];
+  const rows = await sql<{ d: string; symbol: string; name: string; sector: string; close: number; day_move: number; five_day_move: number;
+    above_short: number; above_long: number; deepest_dip: number; days_since_recover: number; avg_trade_value: string }[]>`
+    select to_char(us_day,'YYYY-MM-DD') as d, symbol, name, sector, close, day_move, five_day_move, above_short, above_long,
+      deepest_dip, days_since_recover, avg_trade_value
+    from us_scan_hits where us_day >= ${runs.at(-1)!.d}
+    order by days_since_recover, above_short`;
+  return runs.map((r) => ({
+    usDay: r.d, spxAboveMa60: r.spx, scanned: r.scanned,
+    hits: rows.filter((h) => h.d === r.d).map((h) => ({
+      key: `us-${h.d}-${h.symbol}`, symbol: h.symbol, name: h.name, sector: h.sector, close: h.close,
+      dayMove: h.day_move, fiveDayMove: h.five_day_move, aboveShort: h.above_short, aboveLong: h.above_long,
+      deepestDip: h.deepest_dip, daysSinceRecover: h.days_since_recover, avgTradeValue: Number(h.avg_trade_value),
+    })),
+  }));
+}
+
+/** 관찰 종목의 차트용 일봉. 저장된 값이라 KIS 를 부르지 않습니다. */
+export async function usWatchBars(usDay: string, symbol: string): Promise<{ time: string; open: number; high: number; low: number; close: number; volume: number }[]> {
+  const [r] = await db()<{ bars: [string, number, number, number, number, number][] }[]>`
+    select bars from us_scan_hits where us_day = ${usDay} and symbol = ${symbol}`;
+  return (r?.bars ?? []).map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
 }

@@ -1,6 +1,6 @@
 // 공개 게이트. 아직 안 판 종목을 내보내면 "지난 기록"이 아니라 매매 신호가 됩니다.
 import { describe, expect, it } from "vitest";
-import { dropReason, firstRule, isPublished, isSwingPublished, pauseNote } from "@/app/_lib/publicData";
+import { d1Summary, dropReason, firstRule, isPublished, isSwingPublished, pauseNote } from "@/app/_lib/publicData";
 import type { Calendar } from "@/modules/calendar";
 
 // 09-23(수) 09-24(목) 은 개장, 09-25(금)은 휴장(추석), 09-28(월) 개장
@@ -109,5 +109,21 @@ describe("firstRule — 처음 걸린 조건 이름", () => {
   it("없으면 사유 문장에서 숫자 앞까지 (음수 부호 포함)", () => {
     expect(firstRule("과거 평균 -0.7% ≤ 0.5%", null)).toBe("과거 평균");
     expect(firstRule("거래대금 82억 < 100억 / 상승률 1% < 2%", undefined)).toBe("거래대금");
+  });
+});
+
+describe("d1Summary — 목록 누적(종가 → 다음 날 시초가)", () => {
+  const pick = (close: number | null, open: number | null) => ({ key: "k", symbol: "000000", name: "x", close, open, rationale: null, metrics: null });
+  const day = (picks: ReturnType<typeof pick>[]) => ({ krxDay: "2026-10-01", sellDay: null, status: "picks" as const, note: null, screened: 0, passed: 0, picks });
+
+  it("시초가가 나온 종목만 평균하고 오른 비율을 셉니다", () => {
+    const s = d1Summary([day([pick(1000, 1100), pick(1000, 950)]), day([pick(2000, null)])]);
+    expect(s.picks).toBe(3);
+    expect(s.withOpen).toBe(2);
+    expect(s.avgMove).toBeCloseTo(0.025);
+    expect(s.upRatio).toBe(0.5);
+  });
+  it("추천이 없으면 평균은 null", () => {
+    expect(d1Summary([])).toEqual({ picks: 0, withOpen: 0, avgMove: null, upRatio: null });
   });
 });
