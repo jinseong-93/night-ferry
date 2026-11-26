@@ -214,11 +214,35 @@ async function recentCalendar(days: number): Promise<{ cal: Calendar; tradingDay
   return { cal, tradingDays };
 }
 
+/** 처음 기록한 날부터 오늘까지의 달력 일수. 공개 목록을 처음부터 다 보여 주려고 씁니다. 기록이 없으면 45일. */
+async function daysSinceFirst(kind: "d1" | "swing"): Promise<number> {
+  const sql = db();
+  const [r] = kind === "d1"
+    ? await sql<{ first: string | null }[]>`select to_char(min(krx_day),'YYYY-MM-DD') as first from candidates`
+    : await sql<{ first: string | null }[]>`select to_char(min(krx_day),'YYYY-MM-DD') as first from swing_briefs`;
+  if (!r?.first) return 45;
+  return Math.round((Date.parse(kstDate()) - Date.parse(r.first)) / 86_400_000) + 1;
+}
+
+export type D1Summary = { picks: number; withOpen: number; avgMove: number | null; upRatio: number | null };
+
+/** 목록의 추천 종목 누적 — 추천일 종가 대비 다음 날 시초가. 비용 전, 시초가가 나온 종목만 평균합니다. */
+export function d1Summary(days: readonly D1Day[]): D1Summary {
+  const all = days.flatMap((d) => d.picks);
+  const moves = all.filter((p) => p.close !== null && p.open !== null && p.close > 0).map((p) => p.open! / p.close! - 1);
+  return {
+    picks: all.length, withOpen: moves.length,
+    avgMove: moves.length > 0 ? moves.reduce((a, b) => a + b, 0) / moves.length : null,
+    upRatio: moves.length > 0 ? moves.filter((m) => m > 0).length / moves.length : null,
+  };
+}
+
 /**
- * 종가매매 날짜별 기록(최신순). 공개 가능한 날만.
+ * 종가매매 날짜별 기록(최신순). 공개 가능한 날만. 기간을 주지 않으면 처음 기록부터 전부입니다.
  * 추천 종목은 종가·다음 날 시가·이유를, 추천이 없는 날은 그 이유를 담습니다. 매수 여부·수량·손익은 없습니다.
  */
-export async function d1Days(calendarDays = 45): Promise<D1Day[]> {
+export async function d1Days(calendarDays?: number): Promise<D1Day[]> {
+  calendarDays ??= await daysSinceFirst("d1");
   const sql = db();
   const { cal, tradingDays } = await recentCalendar(calendarDays);
   const days = tradingDays.filter((d) => isPublished(d, cal));
@@ -311,8 +335,10 @@ export function dropReason(why: string): string {
 /**
  * 테마 스윙 날짜별 기록(최신순).
  * 추천이 있는 날은 보유 기간이 끝난 뒤에(isSwingPublished), 추천이 없는 날은 들고 있는 것이 없으니 바로 공개합니다.
+ * 기간을 주지 않으면 처음 기록부터 전부입니다.
  */
-export async function swingDays(calendarDays = 45): Promise<SwingDay[]> {
+export async function swingDays(calendarDays?: number): Promise<SwingDay[]> {
+  calendarDays ??= await daysSinceFirst("swing");
   const sql = db();
   const { cal } = await recentCalendar(calendarDays);
   const from = addDays(kstDate(), -calendarDays);

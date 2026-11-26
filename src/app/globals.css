@@ -809,6 +809,18 @@ footer {
 }
 
 /* 날짜 보기 필터 — 모든 날 / 추천 있는 날만 (2026-11-10) */
+.term .sumbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.term .sumbar b {
+  font-weight: 600;
+}
 .term .daysel {
   display: flex;
   gap: 4px;

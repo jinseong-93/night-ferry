@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { PriceChart, type Candle, type DayMark, type HoldSpan, type Overlay, type PriceLine } from "@/app/_components/PriceChart";
 import { krDay, pct, tone, 억 } from "@/app/_lib/format";
-import type { D1Day, D1DayPick, FilteredDetail, SwingDay, SwingDayPick, UsWatchDay, UsWatchHit } from "@/app/_lib/publicData";
+import type { D1Day, D1DayPick, D1Summary, FilteredDetail, SwingDay, SwingDayPick, UsWatchDay, UsWatchHit } from "@/app/_lib/publicData";
 import type { SwingPath } from "@/app/_lib/rulePath";
 
 export type Range = "1m" | "3m" | "6m" | "1y";
@@ -29,6 +29,29 @@ function Item({ href, sel, name, badge, sub, right, rightSub, dim }: {
       <span className="s">{sub}</span>
       <span className="rc">{rightSub}</span>
     </Link>
+  );
+}
+
+/** 목록 위 누적 한 줄. 추천 건수와 시초가 등락(비용 전). 실제 매수·계좌 손익이 아닙니다. */
+export function D1SummaryBar({ s }: { s: D1Summary }) {
+  return (
+    <div className="sumbar">
+      <span>추천 <b>{s.picks}</b>건</span>
+      {s.avgMove !== null && <span>시초가 평균 <b className={tone(s.avgMove)}>{pct(s.avgMove, 2)}</b></span>}
+      {s.upRatio !== null && <span>오른 비율 <b>{Math.round(s.upRatio * 100)}%</b></span>}
+      <span className="muted">{s.withOpen < s.picks ? `시초가 ${s.withOpen}건 기준 · ` : ""}비용 전</span>
+    </div>
+  );
+}
+
+export function SwingSummaryBar({ days }: { days: SwingDay[] }) {
+  const picks = days.reduce((n, d) => n + d.picks.length, 0);
+  const pickDays = days.filter((d) => d.picks.length > 0).length;
+  return (
+    <div className="sumbar">
+      <span>추천 <b>{picks}</b>건</span>
+      <span>추천한 날 <b>{pickDays}</b> / {days.length}일</span>
+    </div>
   );
 }
 

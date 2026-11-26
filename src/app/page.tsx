@@ -5,11 +5,11 @@
 import Link from "next/link";
 import { MarketClock } from "@/app/_components/MarketClock";
 import {
-  D1Center, D1List, D1NoPickCenter, D1Right, NoPickRight, RANGE_DAYS, SwingCenter, SwingList, SwingNoPickCenter, SwingRight,
+  D1Center, D1List, D1SummaryBar, SwingSummaryBar, D1NoPickCenter, D1Right, NoPickRight, RANGE_DAYS, SwingCenter, SwingList, SwingNoPickCenter, SwingRight,
   UsCenter, UsList, UsRight, UsRule, dayKey, type Range,
 } from "@/app/_components/PublicTerminal";
 import { loadPublicCandles } from "@/app/_lib/candles";
-import { d1Days, filteredDetail, swingDays, usWatchBars, usWatchDays, type D1Day, type SwingDay, type UsWatchDay } from "@/app/_lib/publicData";
+import { d1Days, d1Summary, filteredDetail, swingDays, usWatchBars, usWatchDays, type D1Day, type SwingDay, type UsWatchDay } from "@/app/_lib/publicData";
 import { swingRulePath } from "@/app/_lib/rulePath";
 import { kstDate } from "@/lib/market";
 import { isTradingDay, loadCalendar } from "@/modules/calendar";
@@ -159,6 +159,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
             <Link href={url({ only: false })} className={only ? "" : "on"} scroll={false}>모든 날</Link>
             <Link href={url({ only: true })} className={only ? "on" : ""} scroll={false}>{tab === "us" ? "종목 있는 날만" : "추천 있는 날만"}</Link>
           </nav>
+          {tab === "d1" && d1.length > 0 && <D1SummaryBar s={d1Summary(d1)} />}
+          {tab === "swing" && sw.length > 0 && <SwingSummaryBar days={sw} />}
           {tab === "d1"
             ? <D1List days={d1} sel={sel} href={(k) => url({ sel: k })} />
             : tab === "swing"
@@ -166,10 +168,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
               : <UsList days={us} sel={sel} href={(k) => url({ sel: k })} />}
           <div className="foot">
             {tab === "d1"
-              ? "장 마감 무렵 수급이 몰린 종목을 종가에 사서 다음 날 시초가에 파는 방식. 기록은 다음 날 09:10 뒤에 올라옵니다. 날짜 옆 숫자는 본 종목→조건 통과→추천. 시초가 옆 %는 추천일 종가 대비 다음 날 시초가 등락(비용 전)입니다."
+              ? "장 마감 무렵 수급이 몰린 종목을 종가에 사서 다음 날 시초가에 파는 방식. 기록은 다음 날 09:10 뒤에 올라옵니다. 날짜 옆 숫자는 본 종목→조건 통과→추천. 시초가 옆 %는 추천일 종가 대비 다음 날 시초가 등락(비용 전)이고, 맨 위 줄은 지금 목록 전체의 누적입니다. 처음 기록부터 전부 보여 줍니다."
               : tab === "us"
                 ? "S&P500 에서 20일선 아래로 내려갔다가 20·60일선 위로 돌아와 잠잠하게 버티는 종목입니다. 매매하지 않는 관찰 목록이며, 미국 장이 끝난 다음 날 아침에 갱신됩니다. 배지는 두 선 위로 돌아온 지 며칠째인지입니다."
-                : "아침 기사로 테마를 골라 정한 매수가·익절가·손절가로 최대 5거래일 들고 가는 방식. 추천은 5거래일째 장 마감 뒤에 공개합니다."}
+                : "아침 기사로 테마를 골라 정한 매수가·익절가·손절가로 최대 5거래일 들고 가는 방식. 추천은 5거래일째 장 마감 뒤에 공개합니다. 처음 기록부터 전부 보여 줍니다."}
           </div>
         </aside>
         <main className="pane">{center}</main>
